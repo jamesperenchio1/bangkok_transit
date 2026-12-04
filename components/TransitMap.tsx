@@ -1216,8 +1216,13 @@ export function TransitMap({
       // With "zoom in" off the camera only pans (and only when the station is
       // off screen); the rider's zoom level is never changed.
       const move = focusCamera(map, focusStation, other, padding, useSettingsStore.getState().settings.autoZoom);
-      // `offset` centres the station in the free part of the map, not the whole of it.
-      if (move) map.stop().easeTo({ ...move, offset: [0, -focusShiftPx(padding)], duration: motionMs(600) });
+      // `offset` centres a lone station in the free part of the map, not the
+      // whole of it. A camera fitted to two stations already used `padding`
+      // for that, so shifting it again would push the northern stop off screen.
+      const lone = move && move.center[0] === focusStation.lon && move.center[1] === focusStation.lat;
+      if (move) {
+        map.stop().easeTo({ ...move, ...(lone ? { offset: [0, -focusShiftPx(padding)] as [number, number] } : {}), duration: motionMs(600) });
+      }
       // /v2 replaces the map card with the page's own sheet everywhere,
       // including a station picked from search - otherwise the preview would
       // show two different station UIs depending on how it was opened.
