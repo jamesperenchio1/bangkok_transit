@@ -54,8 +54,20 @@ export function routeParts(
   path: PathResult,
   segmentsByLine: LineSegments,
   finalWalk?: FinalWalk | null,
+  firstWalk?: FinalWalk | null,
 ): RoutePart[] {
-  const parts = path.legs.slice(1).map((leg, i) => {
+  const parts: RoutePart[] = [];
+  if (firstWalk) {
+    parts.push({
+      line: "",
+      walk: true,
+      points: [
+        [firstWalk.from.lat, firstWalk.from.lon],
+        [firstWalk.to.lat, firstWalk.to.lon],
+      ] as LatLon[],
+    });
+  }
+  const rideParts = path.legs.slice(1).map((leg, i) => {
     const prev = path.legs[i].station;
     const points =
       leg.mode === "ride" && leg.line
@@ -66,14 +78,17 @@ export function routeParts(
           ] as LatLon[]);
     return { line: leg.line ?? "", walk: leg.mode === "walk", points };
   });
+  parts.push(...rideParts);
   if (finalWalk) {
     parts.push({
       line: "",
       walk: true,
-      points: [
+      // The real footpath when the Routes API answered, otherwise the honest
+      // straight line between the station and the place.
+      points: (finalWalk.path ?? [
         [finalWalk.from.lat, finalWalk.from.lon],
         [finalWalk.to.lat, finalWalk.to.lon],
-      ] as LatLon[],
+      ]) as LatLon[],
     });
   }
   return parts;
@@ -195,8 +210,12 @@ export function routeFitPadding(
 ): { top: number; left: number; right: number; bottom: number } {
   const sheetTop = viewportHeight * 0.3;
   const covered = sheetOpen ? Math.max(0, mapBottom - sheetTop) : 0;
+  // With the sheet closed the "View route" pill still floats over the
+  // bottom of the map; without room for it, the final walk (the whole point
+  // of the last leg) is fitted underneath the pill. Keep 96px clear there.
+  const pill = sheetOpen ? 0 : 72;
   // Never pad away the whole map (the fit refuses then).
-  const bottom = Math.min(covered + 24, mapHeight - 120);
+  const bottom = Math.min(covered + 24 + pill, mapHeight - 120);
   return { top: 40, left: 40, right: 40, bottom: Math.max(40, bottom) };
 }
 
@@ -204,12 +223,21 @@ export function routeFitPadding(
 export function routeBounds(
   path: PathResult,
   finalWalk?: FinalWalk | null,
+  firstWalk?: FinalWalk | null,
 ): [[number, number], [number, number]] {
   const lons = path.legs.map((l) => l.station.lon);
   const lats = path.legs.map((l) => l.station.lat);
   if (finalWalk) {
-    lons.push(finalWalk.to.lon);
-    lats.push(finalWalk.to.lat);
+    // Include every point of the real footpath, not just its ends: a route
+    // around a block or over a footbridge can leave the station->place box.
+    for (const [lat, lon] of finalWalk.path ?? [[finalWalk.to.lat, finalWalk.to.lon]]) {
+      lats.push(lat);
+      lons.push(lon);
+    }
+  }
+  if (firstWalk) {
+    lons.push(firstWalk.from.lon, firstWalk.to.lon);
+    lats.push(firstWalk.from.lat, firstWalk.to.lat);
   }
   return [
     [Math.min(...lons), Math.min(...lats)],
@@ -288,4 +316,24 @@ export function focusShiftPx(padding: { top: number; bottom: number }): number {
  */
 export function cardRoom(cardHeight: number, gap: number) {
   return { above: cardHeight + gap + 56, half: 170, below: FOCUS_PADDING.bottom };
+}
+
+/** The place a trip ends at, for the destination marker both maps draw. */
+export interface TripEnd {
+  lat: number;
+  lon: number;
+  /** The place's name, already chosen for the rider's language. */
+  label: string;
+  /** Short walking distance, e.g. "350 m". */
+  detail: string;
+}
+
+export function tripEnd(finalWalk?: FinalWalk | null): TripEnd | null {
+  if (!finalWalk) return null;
+  return {
+    lat: finalWalk.to.lat,
+    lon: finalWalk.to.lon,
+    label: finalWalk.name,
+    detail: `${Math.round(finalWalk.meters)} m`,
+  };
 }

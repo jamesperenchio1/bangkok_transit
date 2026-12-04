@@ -42,6 +42,7 @@ import {
   routeFitPadding,
   routeParts,
   stationVisuals,
+  tripEnd,
   type StationVisual,
 } from "@/lib/map-data";
 import { CARD_LINGER_MS, easeOut, ROUTE_DRAW_MS } from "@/lib/motion";
@@ -66,6 +67,11 @@ import type { GeoPosition } from "@/lib/use-geolocation";
 
 export interface GoogleTransitMapProps {
   onSelectStation: (station: Station) => void;
+  /**
+   * /v2: a station tap opens the page's own sheet. When set, it replaces the
+   * map card entirely (no InfoWindow is opened for that station).
+   */
+  onStationOpen?: (station: Station) => void;
   /** A place card passes its place, so the route can end with the walk to it. */
   onSetStart: (station: Station, place?: Place) => void;
   onSetDestination: (station: Station, place?: Place) => void;
@@ -74,6 +80,7 @@ export interface GoogleTransitMapProps {
   path: PathResult | null;
   /** The walk from the destination station to a place picked as the destination. */
   finalWalk?: FinalWalk | null;
+  firstWalk?: FinalWalk | null;
   /** Route preferences, so a place card picks its station the same way the route does. */
   pathOptions?: PathOptions;
   userPosition: GeoPosition | null;
@@ -96,7 +103,7 @@ const STATION_BOUNDS = {
 /** The map has this long to show its first tiles before Google is given up on. */
 const LOAD_TIMEOUT_MS = 15_000;
 
-const WALK_COLOR = "#525252";
+const WALK_COLOR = "#0f766e";
 const GPS_COLOR = "#2563eb";
 const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif`;
 
@@ -165,12 +172,14 @@ function centered(css: string): string {
  */
 export function GoogleTransitMap({
   onSelectStation,
+  onStationOpen,
   onSetStart,
   onSetDestination,
   startCode,
   destinationCode,
   path,
   finalWalk,
+  firstWalk,
   pathOptions,
   userPosition,
   focusStation,
@@ -189,6 +198,7 @@ export function GoogleTransitMap({
   const [ready, setReady] = useState(false);
   const baseLines = useRef<google.maps.Polyline[]>([]);
   const routeLines = useRef<google.maps.Polyline[]>([]);
+  const tripEndMarker = useRef<google.maps.Marker | null>(null);
   const gpsCircle = useRef<google.maps.Circle | null>(null);
   const nodes = useRef(new Map<string, StationNode>());
   const trainNodes = useRef(new Map<string, TrainNode>());
@@ -225,9 +235,9 @@ export function GoogleTransitMap({
   }, [path]);
 
   // The newest props and settings, for handlers created once.
-  const latest = useRef({ onSelectStation, onSetStart, onSetDestination, startCode, destinationCode, pathOptions, onLoad, onError, settings, lang, sheetOpen });
+  const latest = useRef({ onSelectStation, onStationOpen, onSetStart, onSetDestination, startCode, destinationCode, pathOptions, onLoad, onError, settings, lang, sheetOpen });
   useEffect(() => {
-    latest.current = { onSelectStation, onSetStart, onSetDestination, startCode, destinationCode, pathOptions, onLoad, onError, settings, lang, sheetOpen };
+    latest.current = { onSelectStation, onStationOpen, onSetStart, onSetDestination, startCode, destinationCode, pathOptions, onLoad, onError, settings, lang, sheetOpen };
   });
 
   const reducedMotion = () => motionDuration(1) === 0;
@@ -520,6 +530,8 @@ export function GoogleTransitMap({
       for (const line of [...baseLines.current, ...routeLines.current]) line.setMap(null);
       baseLines.current = [];
       routeLines.current = [];
+      tripEndMarker.current?.setMap(null);
+      tripEndMarker.current = null;
       gpsCircle.current?.setMap(null);
       gpsCircle.current = null;
       closeCard();
@@ -580,39 +592,22 @@ export function GoogleTransitMap({
     if (!map || !ready) return;
     for (const line of routeLines.current) line.setMap(null);
     routeLines.current = [];
+    tripEndMarker.current?.setMap(null);
+    tripEndMarker.current = null;
     if (!path) return;
     let stale = false;
     let raf = 0;
     void fetchLineGeometry().then((real) => {
       if (stale) return;
       const g = window.google;
-      const fullParts = routeParts(path, real, finalWalk);
-      routeLines.current = fullParts.map(({ line, walk, points }) => {
+      const fullParts = routeParts(path, real, finalWalk, firstWalk);
+      // Which route part each polyline belongs to: a walk is drawn as two (halo and dots).
+      const partOf = fullParts.flatMap((part, i) => (part.walk ? [i, i] : [i]));
+      routeLines.current = fullParts.flatMap(({ line, walk, points }) => {
         const pathLatLng = points.map(([lat, lng]) => ({ lat, lng }));
-        return walk
-          ? new g.maps.Polyline({
-              map,
-              path: pathLatLng,
-              strokeOpacity: 0,
-              clickable: false,
-              zIndex: 20,
-              // Dots: Google has no dash style, so a repeated circle symbol draws it.
-              icons: [
-                {
-                  icon: {
-                    path: g.maps.SymbolPath.CIRCLE,
-                    fillOpacity: 1,
-                    fillColor: WALK_COLOR,
-                    strokeColor: "#ffffff",
-                    strokeWeight: 1,
-                    scale: Math.max(2.5, routeWidth / 2 - 0.5),
-                  },
-                  offset: "0",
-                  repeat: "10px",
-                },
-              ],
-            })
-          : new g.maps.Polyline({
+        if (!walk) {
+          return [
+            new g.maps.Polyline({
               map,
               path: pathLatLng,
               strokeColor: LINE_COLORS[line as LineKey] ?? "#666666",
@@ -620,8 +615,74 @@ export function GoogleTransitMap({
               strokeWeight: routeWidth,
               clickable: false,
               zIndex: 20,
-            });
+            }),
+          ];
+        }
+        // Google has no dash style: repeated round symbols make the dot trail,
+        // with a wider white copy underneath as the halo.
+        return [
+          new g.maps.Polyline({
+            map,
+            path: pathLatLng,
+            strokeOpacity: 0,
+            clickable: false,
+            zIndex: 19,
+            icons: [
+              {
+                icon: {
+                  path: g.maps.SymbolPath.CIRCLE,
+                  scale: 4.2,
+                  fillColor: "#fff",
+                  fillOpacity: 0.95,
+                  strokeOpacity: 0,
+                },
+                offset: "0",
+                repeat: "12px",
+              },
+            ],
+          }),
+          new g.maps.Polyline({
+            map,
+            path: pathLatLng,
+            strokeOpacity: 0,
+            clickable: false,
+            zIndex: 20,
+            icons: [
+              {
+                icon: {
+                  path: g.maps.SymbolPath.CIRCLE,
+                  scale: 2.2,
+                  fillColor: WALK_COLOR,
+                  fillOpacity: 1,
+                  strokeOpacity: 0,
+                },
+                offset: "0",
+                repeat: "12px",
+              },
+            ],
+          }),
+        ];
       });
+
+      // Picking a place closes its card, so mark where the walk ends.
+      const end = tripEnd(finalWalk);
+      if (end) {
+        tripEndMarker.current = new g.maps.Marker({
+          map,
+          position: { lat: end.lat, lng: end.lon },
+          title: `${end.label} · ${end.detail}`,
+          zIndex: 25,
+          icon: {
+            path: g.maps.SymbolPath.CIRCLE,
+            scale: 8,
+            fillColor: WALK_COLOR,
+            fillOpacity: 1,
+            strokeColor: "#fff",
+            strokeWeight: 3,
+          },
+        });
+      }
+
       // Same draw-in as the MapLibre twin: the route travels origin to destination.
       const total = motionDuration(ROUTE_DRAW_MS);
       if (total === 0) return;
@@ -630,7 +691,8 @@ export function GoogleTransitMap({
       const step = (now: number) => {
         if (stale) return;
         const t = Math.min(1, (now - t0) / total);
-        revealParts(fullParts, easeOut(t)).forEach((part, i) => routeLines.current[i]?.setPath(toLatLng(part.points)));
+        const shown = revealParts(fullParts, easeOut(t));
+        routeLines.current.forEach((line, i) => line.setPath(toLatLng(shown[partOf[i]].points)));
         if (t < 1) raf = requestAnimationFrame(step);
       };
       raf = requestAnimationFrame(step);
@@ -639,7 +701,7 @@ export function GoogleTransitMap({
       stale = true;
       cancelAnimationFrame(raf);
     };
-  }, [ready, path, finalWalk, routeWidth]);
+  }, [ready, path, finalWalk, firstWalk, routeWidth]);
 
   // Keep a planned route in view, in whatever the route sheet leaves uncovered.
   useEffect(() => {
@@ -648,7 +710,7 @@ export function GoogleTransitMap({
     if (!map || !container || !ready || !path) return;
     const g = window.google;
     const rect = container.getBoundingClientRect();
-    const [[west, south], [east, north]] = routeBounds(path, finalWalk);
+    const [[west, south], [east, north]] = routeBounds(path, finalWalk, firstWalk);
     movingRef.current = true;
     map.fitBounds({ west, south, east, north }, routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight));
     const cap = mapLibreToGoogleZoom(FOCUS_ZOOM_CAP);
@@ -656,7 +718,7 @@ export function GoogleTransitMap({
       if ((map.getZoom() ?? 0) > cap) map.setZoom(cap);
     });
     return () => listener.remove();
-  }, [ready, path, finalWalk, sheetOpen]);
+  }, [ready, path, finalWalk, firstWalk, sheetOpen]);
 
   // ---- Stations: dots, tap targets and names -------------------------------
 
@@ -672,6 +734,11 @@ export function GoogleTransitMap({
     hit.setAttribute("aria-label", station.nameEn);
     hit.addEventListener("click", (e) => {
       e.stopPropagation();
+      // /v2 draws its own station sheet: the tap goes there instead of a card.
+      if (latest.current.onStationOpen) {
+        latest.current.onStationOpen(station);
+        return;
+      }
       latest.current.onSelectStation(station);
       openStationCard(station);
       revealStation(station);
@@ -911,7 +978,9 @@ export function GoogleTransitMap({
         moveTo(target, Math.max(map.getZoom() ?? 11, mapLibreToGoogleZoom(FOCUS_ZOOM_FLOOR)));
       }
     }
-    openStationCard(focusStation);
+    // /v2: the page's sheet replaces the map card for a searched station too.
+    if (latest.current.onStationOpen) latest.current.onStationOpen(focusStation);
+    else openStationCard(focusStation);
     // The camera and card are driven by the pick alone; the rest is read from `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focusStation]);
