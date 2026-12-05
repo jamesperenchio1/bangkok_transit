@@ -19,15 +19,20 @@ permissions:
 
 jobs:
   site:
-    name: Site
+    name: Site (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
-    # The e2e matrix (every phone profile) takes 17+ minutes on a good run; the
-    # run on main for #40 was cancelled at the old 20-minute limit with no test
-    # failing, so a red result could not be told from a slow one.
+    # 29 Playwright projects (the phone matrix plus mobile and desktop) take
+    # about 17 minutes in a single job. Three shards run the same tests in
+    # parallel, so a push gets its verdict in roughly a third of the time
+    # without dropping a device; the suite is free on a public repo.
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -41,8 +46,8 @@ jobs:
         # WebKit is the engine of every iPhone browser; the alert:* projects need it.
         run: npx playwright install --with-deps chromium webkit
       - name: End-to-end tests (builds the site and serves it with wrangler)
-        run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -56,8 +61,8 @@ jobs:
     # the spec's own 180 s timeout is the real limit, this is the job ceiling.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -70,7 +75,7 @@ jobs:
         # This step builds the site and serves it with wrangler, exactly like
         # the e2e step above (see playwright.config.ts webServer).
         run: npm run test:perf
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: perf-report
@@ -85,8 +90,8 @@ jobs:
       run:
         working-directory: cloudflare/poller
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: cloudflare/poller/.node-version
           cache: npm
@@ -98,4 +103,9 @@ jobs:
         run: npm run build
       - name: Smoke test (boot the real Worker in workerd, fire the cron)
         run: npm run smoke
-      - run: npm audit --audit-level=high
+      - name: Audit production dependencies
+        # The Worker bundles no npm packages: every entry is a build/test tool
+        # (wrangler, miniflare, vitest), so auditing them audited the toolchain
+        # and reddened the job for advisories that never reach production. The
+        # site job audits the same way; bumping those tools is its own chore.
+        run: npm audit --omit=dev --audit-level=high

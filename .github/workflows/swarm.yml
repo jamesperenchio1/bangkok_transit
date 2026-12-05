@@ -26,7 +26,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run sim:acceptance
-      - run: npm run sim
+      # Daily: fail only on a blocker (the page is broken). Majors are still
+      # recorded and uploaded below, and swarm-weekly.yml gates on --fail-on=any,
+      # so an open touch-target or perf finding no longer reds this job every
+      # night and trains everyone to ignore it.
+      - run: npm run sim -- --fail-on=blocker
       - uses: actions/upload-artifact@v4
         if: always()
         with:
