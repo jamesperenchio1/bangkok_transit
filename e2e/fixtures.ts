@@ -208,30 +208,41 @@ export const test = base.extend<{ problems: string[]; placesOnline: boolean }>({
         }
       }, placesOnline);
       const problems: string[] = [];
+      const consoleErrors: string[] = [];
       page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
       // The suite builds with a dummy NEXT_PUBLIC_GOOGLE_MAPS_API_KEY so the app
-      // offers online search, and Google rejects that key with 403. The browser
-      // logs that as "Failed to load resource" with no URL in the text, so the
-      // 403 is counted off the network events: exactly so many console lines
-      // may be forgiven, and only while Google is the one refusing. Anything
-      // else - a 403 from the tile host, a CSP refusal - still fails the test.
+      // offers online search, and Google rejects that key - 403 from some APIs,
+      // 400 from others (the JS loader answers 400 for an invalid key). The
+      // browser logs each rejection as a "Failed to load resource" line with no
+      // URL, so the rejections are counted off the network events and that many
+      // lines are forgiven. Counted at teardown, because a response can land
+      // after the console line it belongs to. Anything else - a 403 from the
+      // tile host, a CSP refusal - still fails the test.
       let googleRefused = 0;
       page.on("response", (res) => {
-        if (res.status() === 403 && new URL(res.url()).hostname === "maps.googleapis.com") googleRefused += 1;
+        const status = res.status();
+        if (status !== 400 && status !== 403) return;
+        try {
+          if (new URL(res.url()).hostname.endsWith(".googleapis.com")) googleRefused += 1;
+        } catch {
+          // not a URL we can read
+        }
       });
       page.on("console", (msg) => {
-        if (msg.type() !== "error") return;
-        if (googleRefused > 0 && msg.text().startsWith("Failed to load resource: the server responded with a status of 403")) {
-          googleRefused -= 1;
-          return;
-        }
-        problems.push(`console: ${msg.text()}`);
+        if (msg.type() === "error") consoleErrors.push(msg.text());
       });
       await page.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (e) =>
           console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`),
         );
       });
+      for (const text of consoleErrors) {
+        if (googleRefused > 0 && text.startsWith("Failed to load resource: the server responded with a status of 40")) {
+          googleRefused -= 1;
+          continue;
+        }
+        problems.push(`console: ${text}`);
+      }
       await use(problems);
       expect(problems, "no errors or CSP violations").toEqual([]);
     },
