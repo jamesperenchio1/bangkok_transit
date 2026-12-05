@@ -80,8 +80,17 @@ test.describe("navigation and search", () => {
     await page.getByRole("combobox").fill("chit lom");
     // Wait for the list: the keys only mean something once there is a result
     // to highlight, and on a busy runner the panel is still filling in.
+    const chitLom = page.getByRole("option", { name: /^Chit Lom/ });
     await expect(page.getByRole("option").first()).toContainText("Chit Lom");
+    // The list also matches places from the bundled POI set ("Chitralada …"),
+    // and those arrive from their own request, so the row under the highlight
+    // is not fixed: one ArrowDown can land on a place, and the count when the
+    // keys are pressed decides where it ends up. Down then Up always returns
+    // to the first row - which the assertion above pinned to Chit Lom -
+    // without caring how many results there are or which of them has arrived.
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+    await expect(chitLom).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(page.locator(".maplibregl-popup").getByText("Chit Lom", { exact: true })).toBeVisible();
   });
