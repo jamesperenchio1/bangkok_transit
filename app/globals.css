@@ -147,9 +147,11 @@ header a,
 }
 
 /* Popups are interactive cards; keep them above MapLibre's control container
-   (attribution/zoom, z-index 2) so their buttons are never blocked. */
+   (attribution/zoom, z-index 2) so their buttons are never blocked. Above the
+   page's floating pills (z-index 1000, e.g. "nearest station") too: a card
+   that has to open downward must not hide its Start button behind one. */
 .maplibregl-popup {
-  z-index: 5;
+  z-index: 1001;
 }
 
 .maplibregl-popup-tip {

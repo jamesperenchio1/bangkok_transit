@@ -1215,13 +1215,7 @@ export function TransitMap({
       // including a station picked from search - otherwise the preview would
       // show two different station UIs depending on how it was opened.
       if (latest.current.onStationOpen) latest.current.onStationOpen(focusStation);
-      else {
-        openPopup(map, popupsRef, focusStation, latest);
-        // Already framed well enough that the camera stayed put: the card may
-        // still not fit above the dot (it would then flip below, over the
-        // map's bottom controls), so measure it and pan only if it must.
-        if (!move) revealCard(map, popupsRef, focusStation);
-      }
+      else openPopup(map, popupsRef, focusStation, latest);
     };
     if (loadedRef.current) apply();
     else map.once("style.load", apply);
