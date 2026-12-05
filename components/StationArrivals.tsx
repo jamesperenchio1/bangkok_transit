@@ -11,8 +11,9 @@ import {
   updatedAgoLabel,
 } from "@/lib/format-eta";
 import { useT, type Lang } from "@/lib/i18n";
+import { headwayLabel, scheduleNow } from "@/lib/bts-schedule";
 import { useSettingsStore } from "@/lib/settings-store";
-import { useArrivals } from "@/lib/use-arrivals";
+import { useArrivals, useStationSchedule } from "@/lib/use-arrivals";
 
 function directionLabel(direction: string, lang: Lang): string {
   // Upstream joins both languages: "เคหะฯ  | Kheha" - keep the half matching
@@ -41,6 +42,16 @@ export function StationArrivals({ station }: { station: Station }) {
   );
   const { t, lang } = useT();
   const { showLiveTimes, upcomingCount } = useSettingsStore((s) => s.settings);
+  // The published timetable, for the moments the live feed has nothing to
+  // show: between trains, before the first one, or while the feed is down.
+  const schedule = useStationSchedule(station.hasLiveArrivals ? station.code : null);
+  const scheduled = (() => {
+    const service = scheduleNow(schedule, now);
+    if (!service) return null;
+    return service.kind === "service"
+      ? t.scheduledEvery(headwayLabel(service.every))
+      : t.scheduledHours(service.first, service.last);
+  })();
 
   if (!station.hasLiveArrivals || !showLiveTimes) return null;
 
@@ -51,6 +62,9 @@ export function StationArrivals({ station }: { station: Station }) {
         <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
           {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
         </p>
+        {scheduled ? (
+          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{scheduled}</p>
+        ) : null}
       </section>
     );
   }
@@ -93,9 +107,14 @@ export function StationArrivals({ station }: { station: Station }) {
     <section>
       {heading}
       {platforms.length === 0 ? (
-        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-          {live ? t.noArrivals : t.waitingTimes}
-        </p>
+        <>
+          <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+            {live ? t.noArrivals : t.waitingTimes}
+          </p>
+          {scheduled ? (
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{scheduled}</p>
+          ) : null}
+        </>
       ) : (
         <ul className="mt-2 flex flex-col gap-3">
           {platforms.map(({ platform, trains }) => (

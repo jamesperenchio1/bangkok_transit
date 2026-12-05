@@ -4,6 +4,7 @@ import { useSettingsStore } from "@/lib/settings-store";
 import { create } from "zustand";
 import { ageMs, isShowable, isValidArrivals, type Arrivals } from "./bts";
 import { ARRIVALS_URL } from "./arrivals-url";
+import type { ScheduleMap } from "./bts-schedule";
 import { carryOverPlatforms, type ArrivalsDocument, type UpstreamState } from "./arrivals-document";
 
 /**
@@ -99,7 +100,14 @@ interface ArrivalsStore {
    * what the time displays say - never blocks anything.
    */
   offline: boolean;
+  /**
+   * Published timetables from the latest document, per station code. Empty
+   * until the poller has fetched them; used only when the live feed has
+   * nothing to show for a station.
+   */
+  schedule: ScheduleMap;
   setMap: (map: ArrivalsMap) => void;
+  setSchedule: (schedule: ScheduleMap) => void;
 }
 
 function readClockOffset(): number {
@@ -207,6 +215,8 @@ export const useArrivalsStore = create<ArrivalsStore>((set) => ({
   upstream: null,
   offline: false,
   setMap: (map) => set({ map }),
+  schedule: {},
+  setSchedule: (schedule) => set({ schedule }),
 }));
 
 let started = false;
@@ -318,6 +328,11 @@ export function startArrivalsPolling() {
         // already holds. Anything past MAX_SHOW_AGE_MS is dropped here.
         const next = mergeReadings(useArrivalsStore.getState().map, json.arrivals ?? {}, correctedNow);
         useArrivalsStore.getState().setMap(next);
+        // The published timetable rides in the same document; it changes
+        // rarely, so the store simply keeps the latest copy.
+        if (json.schedule && typeof json.schedule === "object") {
+          useArrivalsStore.getState().setSchedule(json.schedule as ScheduleMap);
+        }
         writeSnapshot(next);
         // "Complete" comes from the server: the latest shared poll finished.
         // Not a count of stations, so a station upstream never answers for

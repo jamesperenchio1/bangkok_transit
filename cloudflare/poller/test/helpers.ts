@@ -89,6 +89,10 @@ export function mockUpstream(respond: Responder): string[] {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     // Anything else (the test runtime's own plumbing) goes through untouched.
     if (url.hostname !== "www.ebm.co.th") return realFetch(input, init);
+    // The timetable endpoints (lib/bts-schedule) are not what these tests are
+    // about: answer them with an empty, valid shape and don't count them as
+    // live polls. A test that cares about timetables uses tests/bts-schedule.
+    if (!url.searchParams.has("station")) return Response.json({ data: [] });
     const code = url.searchParams.get("station") ?? "";
     calls.push(code);
     return respond(code);

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ageMs, FRESH_FOR_MS, isFresh, isShowable, MAX_SHOW_AGE_MS } from "./bts";
+import type { StationSchedule } from "./bts-schedule";
 import { serverNow, useArrivalsStore, type ArrivalsEntry } from "./arrivals-store";
 import { useNow } from "./use-now";
 
@@ -63,4 +64,12 @@ export function useArrivals(code: string | null): UseArrivalsResult {
   const data = entry && isShowable(entry.timestamp, now) ? entry : null;
   const live = data !== null && isFresh(data.timestamp, now);
   return { data, live, settled, now, upstreamDown, offline };
+}
+
+/**
+ * The published timetable for a station, from the shared document. Only used
+ * when there is no live train to show - it is a schedule, not a departure.
+ */
+export function useStationSchedule(code: string | null): StationSchedule | null {
+  return useArrivalsStore((s) => (code ? (s.schedule[code] ?? null) : null));
 }
