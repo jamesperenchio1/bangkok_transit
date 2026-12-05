@@ -78,6 +78,9 @@ test.describe("navigation and search", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("chit lom");
+    // Wait for the list: the keys only mean something once there is a result
+    // to highlight, and on a busy runner the panel is still filling in.
+    await expect(page.getByRole("option").first()).toContainText("Chit Lom");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(page.locator(".maplibregl-popup").getByText("Chit Lom", { exact: true })).toBeVisible();
