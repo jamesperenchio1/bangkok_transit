@@ -38,4 +38,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/fares.json
           git commit -m "chore: monthly fare update"
-          git push origin HEAD:${{ github.event.repository.default_branch }}
+          # GitHub occasionally rejects a push with "fatal error in
+          # commit_refs_rules". That is a server-side fault, not a ruleset:
+          # this repo has no protection or rulesets, so the commit is fine and
+          # a retry lands it. Three attempts, then fail for real.
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${{ github.event.repository.default_branch }}"; then
+              exit 0
+            fi
+            echo "push failed (attempt $attempt), retrying in $((attempt * 10))s"
+            sleep $((attempt * 10))
+          done
+          exit 1
