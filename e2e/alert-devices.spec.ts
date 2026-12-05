@@ -91,18 +91,45 @@ const BUZZ = [300, 120, 300, 120, 600];
 
 const platformOf = () => test.info().project.metadata.platform as Platform;
 
-/** A finger on phones (touch events, as on a real device), a mouse on desktop. */
 /**
- * A phone sheet scrolls its content under a sticky header, and Playwright
- * scrolls a control to the *top* edge before acting - straight under that
- * header, where WebKit's tap waits for a hit-testable point until the test
- * times out. Centring first is what a person does, and the tap stays honest:
- * still a real tap, still actionability-checked.
+ * A finger on phones (touch events, as on a real device), a mouse on desktop.
+ *
+ * A phone sheet scrolls its content under a sticky header, and a transient
+ * toast sits over the bottom edge. Playwright scrolls a control to the *top*
+ * edge before acting - straight under that header - then waits for a
+ * hit-testable point until the test times out. So scroll it into the clear
+ * band between the two, verify that with a real hit test, and touch that point.
+ *
+ * The touch has to stay a touch: `el.click()` grants no user activation, and
+ * these tests exist to prove audio unlocks inside a real gesture. It also
+ * cannot go through `locator.tap()`, which re-scrolls the control under the
+ * header before it acts.
  */
 const press = async (target: Locator) => {
   if (platformOf() === "desktop") return target.click();
-  await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  return target.tap();
+  const page = await target.page();
+  // True when the topmost element at the control's centre is the control (or
+  // inside it) - exactly the condition Playwright's tap waits for.
+  const uncovered = () =>
+    target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !hit || hit === el || el.contains(hit);
+    });
+  await target.evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
+  // Still covered? Align it against the opposite edge: a sticky header covers
+  // the top, the toast covers the bottom. The toast clears itself, so give it
+  // a beat before scrolling against it.
+  for (const block of ["end", "start"] as const) {
+    if (await uncovered()) break;
+    await page.waitForTimeout(500);
+    if (await uncovered()) break;
+    await target.evaluate((el, edge) => el.scrollIntoView({ block: edge, inline: "nearest" }), block);
+  }
+  await expect.poll(uncovered, { timeout: 10_000 }).toBe(true);
+  const box = await target.boundingBox();
+  if (!box) throw new Error("the control left the screen before it could be pressed");
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 };
 
 const probe = (page: Page) => page.evaluate(() => (window as unknown as ProbeWindow).__probe);
