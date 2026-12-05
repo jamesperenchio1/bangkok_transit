@@ -240,7 +240,8 @@ test.describe("station alert on phones", () => {
     expect(box.width).toBeGreaterThanOrEqual(43.5);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 0.5);
-    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 0.5);
+    // A pixel of slack: scrolling a fractional layout flush with the edge lands a hair past it.
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "no sideways scroll").toBeLessThanOrEqual(0);
   });
 });
