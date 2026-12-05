@@ -66,7 +66,7 @@ A 200 plus a `payment-response` header with a transaction hash means the whole p
 2. If the facilitator needs an API key, add it as a Workers secret (`npx wrangler secret put FACILITATOR_API_KEY`), never in `wrangler.jsonc` or git, and pass auth headers in `worker/app.ts` (`HTTPFacilitatorClient({ createAuthHeaders })`, keyed `verify` / `settle` / `supported`). The code sends no facilitator auth today.
 3. In `wrangler.jsonc` set `X402_NETWORK` to `eip155:8453` and `X402_FACILITATOR_URL` to the new facilitator. Check `https://bangkok-transit.com/api/v1` now says `testnet: false`.
 4. Make one real small purchase yourself and confirm USDC arrives in your wallet.
-5. **Check the data terms first.** Arrivals come from a third-party feed (`bts-api.topmile.com`, read only by the poller). Selling data derived from it may be restricted by that provider's terms, which this repo does not contain. If in doubt, remove the `arrivals` entry from `PAID_ENDPOINTS` and its route in `worker/app.ts` (route planning and station/line facts come from this repo's own data).
+5. **Check the data terms first.** Arrivals come from the API behind www.bts.co.th (the operator's own website feed, read only by the poller via `lib/bts-tta.ts`), which is not a published or licensed API. Selling data derived from it may be restricted or objected to, and this repo does not contain its terms. If in doubt, remove the `arrivals` entry from `PAID_ENDPOINTS` and its route in `worker/app.ts` (route planning and station/line facts come from this repo's own data).
 
 **Protect the free tier (recommended, dashboard).** Every request to `/api/*`, including unpaid ones that just get a 402, is one Worker invocation; Cloudflare's free plan allows 100,000 a day and ~10 ms CPU each (a route search measured ~2 ms). Add a rate-limiting rule: Security → WAF → Rate limiting rules → expression `starts_with(http.request.uri.path, "/api/")`, e.g. 60 requests per minute per IP, action Block. Without it, someone hammering `/api/*` can use up the day's Worker requests; the rest of the site keeps working (static assets are not metered), but the paid API would stop until midnight UTC, or you move to the $5/month Workers plan.
 
@@ -85,7 +85,8 @@ By hand:
 ```bash
 curl -sD - -o /dev/null -H 'Origin: https://bangkok-transit.com' https://live.bangkok-transit.com/arrivals.json
 curl -s https://live.bangkok-transit.com/arrivals.json | jq '{complete, status, poll}'
-curl -s https://bts-api.topmile.com/health; curl -s -o /dev/null -w '%{http_code}\n' https://bts-api.topmile.com/arrivals/CEN
+# 405 means the host is up; the real poll is a POST with an encrypted body (lib/bts-tta.ts).
+curl -s -o /dev/null -w '%{http_code}\n' https://www.ebm.co.th/mobapi-routemap/api/TTA/TrainTimeArrival
 ```
 
 The document's fields:

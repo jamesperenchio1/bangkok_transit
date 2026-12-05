@@ -3,7 +3,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ArrivalsDocument } from "../../../lib/arrivals-document";
 import { BATCH, DOCUMENT_KEY, PROBE } from "../src/schedule";
-import { arrivalsFor, mockUpstream, ok, status } from "./helpers";
+import { mockUpstream, ok, status, ttaFor } from "./helpers";
 
 /**
  * The real ArrivalsPoller Durable Object, run in workerd with a local R2
@@ -129,16 +129,21 @@ describe("ArrivalsPoller", () => {
 
     vi.restoreAllMocks();
     // Upstream now answers for Siam with a platform that lists nothing - a
-    // minute later, so it is the newer reading.
+    // minute later, so it is the newer reading. `timestamp` is the moment the
+    // poller received the reading (the payload's own `time` is minute-
+    // resolution wall clock, not something the mapping trusts for ordering),
+    // so the minute has to come from the clock.
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
     mockUpstream((code) => {
       if (code !== "CEN") return ok(code);
-      const empty = arrivalsFor(code, Date.now() + 60_000);
-      empty.platforms[0].trains = [];
+      const empty = ttaFor(code);
+      empty.data.platform_list[0].train_list = [];
       return Response.json(empty);
     });
     await runDurableObjectAlarm(stub);
     await runDurableObjectAlarm(stub); // a full cycle: Siam is polled again
 
+    later.mockRestore();
     const siam = (await published()).doc.arrivals.CEN;
     const platform = siam.platforms[0];
     expect(platform.trains).toHaveLength(1);

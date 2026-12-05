@@ -37,8 +37,10 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
     its caller. Never put a Worker, or any per-request work, in front of pages,
     the map or the data files, and never serve paid data without payment
     (`tests/x402-worker.test.ts` checks that every paid route answers 402 unpaid).
-- **Never per-user calls to `bts-api.topmile.com`.** It has no CORS, no batch
-  endpoint and a ~180/min rate limit; only `cloudflare/poller` talks to it.
+- **Never per-user calls to the arrivals upstream.** Live times come from the
+  API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, encrypted request
+  — see `lib/bts-tta.ts`). It has no batch endpoint and is not ours; only
+  `cloudflare/poller` talks to it.
 - **Honest live data.** Old readings are shown as last-known with their age
   (amber), dropped after 30 min, and an upstream outage is named as such.
 - **The UI is considered done** — change it only to fix bugs or when asked.

@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import { deadlineAfter, fetchUpstream, type Arrivals } from "../../../lib/bts";
+import { deadlineAfter, type Arrivals } from "../../../lib/bts";
+import { fetchUpstream } from "../../../lib/bts-tta";
 import {
   buildArrivalsDocument,
   mergeArrivals,
