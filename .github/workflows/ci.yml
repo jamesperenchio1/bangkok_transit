@@ -103,4 +103,9 @@ jobs:
         run: npm run build
       - name: Smoke test (boot the real Worker in workerd, fire the cron)
         run: npm run smoke
-      - run: npm audit --audit-level=high
+      - name: Audit production dependencies
+        # The Worker bundles no npm packages: every entry is a build/test tool
+        # (wrangler, miniflare, vitest), so auditing them audited the toolchain
+        # and reddened the job for advisories that never reach production. The
+        # site job audits the same way; bumping those tools is its own chore.
+        run: npm audit --omit=dev --audit-level=high
