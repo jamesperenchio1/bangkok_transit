@@ -8,15 +8,15 @@
 
 ## The constraint that shapes everything
 
-Live arrivals come from `bts-api.topmile.com`, an undocumented third-party API:
+Live arrivals come from the API behind www.bts.co.th — `www.ebm.co.th/mobapi-routemap`, the official BTS website's own feed. The third-party host we used before (`bts-api.topmile.com`) began answering `403 {"error":"forbidden"}` on every data path on 2026-11-30 (its `/health` still says ok), so the poller reproduces the BTS site's own request instead — see `lib/bts-tta.ts`.
 
-- **No CORS header** — browsers can't call it.
-- **No batch endpoint** — one request per station (60 BTS Sukhumvit/Silom codes). Probed: `/arrivals/all`, comma lists, `/arrivals/batch`, multi-segment paths all 400/404.
-- **Rate limited** — HTTP 429 at around 180 calls/minute.
-- **Quirks** — `timestamp` is UTC with no `Z` (parse it as local time and every countdown is 7 hours off); stations outside its coverage can return `200` with no `platforms`.
-- **No SLA** — as of 2026-10-15 every data endpoint returns 500 while `/health` says ok.
+- **Encrypted request** — the JSON body is AES-256-GCM and the key+IV travel RSA-encrypted (PKCS#1 v1.5) in an `Authkey` header. Workers' WebCrypto has no PKCS#1 v1.5, so that block is padded and exponentiated by hand with `BigInt`; AES-GCM uses `crypto.subtle`.
+- **One request per station** — no batch endpoint (60 BTS Sukhumvit/Silom codes).
+- **Coverage is BTS Sukhumvit + Silom** — the other lines have no live feed; a code outside coverage returns `IsSuccess: false`.
+- **Quirks** — departed trains still appear with a negative ETA and `time_come: "--"` (dropped on the way in); ETAs are fractional minutes (`time_come_double`); an empty platform list means "nothing coming", not "not running".
+- **No SLA** — it is someone else's private API. If the key rotates, every call fails with `ErrCode != 0` and the poller publishes `status.state = "down"` rather than invented times.
 
-So the browser can't talk to it, and nothing per-user may talk to it either: per-user polling would multiply upstream load (and our bill) by the number of riders, and trip the rate limit at a handful of users.
+So the browser can't talk to it, and nothing per-user may talk to it either: per-user polling would multiply upstream load (and our bill) by the number of riders, and hammer a private API we don't own.
 
 ## Data flow
 
@@ -255,7 +255,7 @@ The map is a canvas, so crawlers see little on `/` by itself. Search visibility 
 Answers an agent-readiness scan (isitagentready.com) with files that cost nothing per request:
 
 - **Content signals** - `app/robots.ts` writes `Content-Signal: search=yes, ai-input=yes, ai-train=no` (`CONTENT_SIGNAL` in `lib/seo.ts`) into every `User-Agent` group, because a crawler that matches a named group ignores the `*` one. It states what content may be used for; access is still the `Allow` lines. Change the policy in that one constant. Leave Cloudflare's *AI Crawl Control* managed robots.txt off, or it will overwrite this file.
-- **API catalog** - `public/.well-known/api-catalog` (RFC 9727 linkset) lists the one real public API, the live arrivals document, with `service-desc` -> `public/openapi.json` (OpenAPI 3.1 of `ArrivalsDocument`) and `service-doc` -> `llms.txt`, which has a "Live arrivals data" section. `tests/discovery.test.ts` fails if the schema stops matching `lib/arrivals-document.ts`. The file has no extension, so its `application/linkset+json` type comes from `public/_headers`. This points agents at our CDN-cached file, never at the upstream (`bts-api.topmile.com`).
+- **API catalog** - `public/.well-known/api-catalog` (RFC 9727 linkset) lists the one real public API, the live arrivals document, with `service-desc` -> `public/openapi.json` (OpenAPI 3.1 of `ArrivalsDocument`) and `service-doc` -> `llms.txt`, which has a "Live arrivals data" section. `tests/discovery.test.ts` fails if the schema stops matching `lib/arrivals-document.ts`. The file has no extension, so its `application/linkset+json` type comes from `public/_headers`. This points agents at our CDN-cached file, never at the upstream.
 - **Link headers** - `/` in `public/_headers` also names the catalog (`api-catalog`), the OpenAPI file (`service-desc`), `llms.txt` (`service-doc`, `describedby`) and the markdown twin (`alternate`). Only the home page; `e2e/platform.spec.ts` checks the SEO pages have none.
 - **Markdown twins** - `lib/markdown.ts` builds a plain-markdown copy of every sitemap page from the same data as the HTML (`/md/index.md`, `/md/lines/<slug>.md`, `/md/stations/<slug>.md`, `/md/routes/<slug>.md`, plus the three index pages), emitted as static files by `app/md/[...path]/route.ts` (about 440 files). `/md/*` gets `text/markdown` from `public/_headers`. Each page's metadata (`pageMeta`) advertises its twin with `<link rel="alternate" type="text/markdown">`, and `llms.txt` mentions them.
 - `scripts/check-live.mjs` checks the production effects (Content-Signal, catalog type and anchor, Link rels, a twin's type).

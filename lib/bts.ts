@@ -1,17 +1,14 @@
 /**
- * Client for the undocumented bts-api.topmile.com live-arrivals API.
+ * Arrival types, validation and freshness rules shared by the poller and the
+ * browser. The upstream call itself lives in ./bts-tta (server-only: it holds
+ * the encryption the official BTS endpoint requires), and only the shared
+ * poller (cloudflare/poller) ever calls it — it publishes one document for
+ * everybody.
  *
- * Has no Access-Control-Allow-Origin header, so it can never be called from
- * the browser directly — all access goes through the one shared poller
- * (cloudflare/poller), which publishes a single document for everybody.
- *
- * Coverage is BTS Sukhumvit + Silom only; other codes (or Gold/Yellow/Pink)
- * return 400/"unavailable". `timestamp` in the payload is UTC despite
- * looking like a naive local time — parse it as UTC or every countdown will
- * be off by 7 hours (Asia/Bangkok).
+ * Coverage is BTS Sukhumvit + Silom only; other lines have no live feed.
+ * `timestamp` is UTC. A naive time (no `Z`) is UTC — parse it that way or
+ * every countdown will be off by 7 hours (Asia/Bangkok).
  */
-export const UPSTREAM = "https://bts-api.topmile.com";
-export const UPSTREAM_TIMEOUT_MS = 8_000;
 
 /**
  * Arrivals younger than this are "live". Older ones are still shown - a
@@ -143,24 +140,3 @@ export function deadlineAfter(ms: number): { signal: AbortSignal; clear: () => v
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
-/**
- * `deadline` lets a caller cut the call short on top of the per-call
- * timeout.
- */
-export async function fetchUpstream(code: string, deadline?: AbortSignal): Promise<Arrivals> {
-  const timeout = deadlineAfter(UPSTREAM_TIMEOUT_MS);
-  const signal = deadline ? AbortSignal.any([timeout.signal, deadline]) : timeout.signal;
-  try {
-    const res = await fetch(`${UPSTREAM}/arrivals/${code}`, { signal, cache: "no-store" });
-    if (!res.ok) {
-      throw new Error(`upstream ${res.status} for ${code}`);
-    }
-    const data = await res.json();
-    if (!isValidArrivals(data)) {
-      throw new Error(`upstream returned malformed arrivals for ${code}`);
-    }
-    return data;
-  } finally {
-    timeout.clear();
-  }
-}

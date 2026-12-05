@@ -30,8 +30,10 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
     straight line if there is no key or the call fails). They use a browser key
     restricted by HTTP referrer and API, with daily quotas and a budget alert.
     They are billed per request when enabled; never put them in the default path.
-- **Never per-user calls to `bts-api.topmile.com`.** It has no CORS, no batch
-  endpoint and a ~180/min rate limit; only `cloudflare/poller` talks to it.
+- **Never per-user calls to the arrivals upstream.** Live times come from the
+  API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, encrypted request
+  — see `lib/bts-tta.ts`). It has no batch endpoint and is not ours; only
+  `cloudflare/poller` talks to it.
 - **Honest live data.** Old readings are shown as last-known with their age
   (amber), dropped after 30 min, and an upstream outage is named as such.
 - **The UI is considered done** — change it only to fix bugs or when asked.

@@ -26,7 +26,7 @@ function directionLabel(direction: string, lang: Lang): string {
  * Live BTS arrivals on a station page. There is no per-page fetch: the widget
  * starts the one shared poll (idempotent, the map does the same) and then
  * reads the CDN-cached arrivals document through the store, so a page view
- * never reaches bts-api.topmile.com. The page is static, so this is the only
+ * never reaches the arrivals upstream. The page is static, so this is the only
  * part that hydrates; before the first reading it says it is checking.
  */
 export function StationArrivals({ station }: { station: Station }) {

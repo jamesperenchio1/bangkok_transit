@@ -1,7 +1,56 @@
 import { vi } from "vitest";
 import type { Arrivals } from "../../../lib/bts";
 
-/** A minimal valid upstream payload for `code`, stamped like the real API (naive UTC). */
+/**
+ * A minimal TTA payload (the shape www.ebm.co.th answers with) for `code`.
+ * ETAs are minutes from the reading, and already-departed trains are
+ * included as the real API does them - so the mapping is exercised too.
+ */
+export function ttaFor(code: string, at = Date.now()) {
+  return {
+    ErrCode: 0,
+    IsSuccess: true,
+    ErrMessage: "Success",
+    data: {
+      StationName_TH: code,
+      StationName_EN: code,
+      StationKey: code,
+      LineColor: "#7AB420",
+      time: new Date(at).toISOString(),
+      platform_list: [
+        {
+          platform: "1",
+          LineColor: "#7AB420",
+          LineId: 1,
+          DestinationStation: "เคหะฯ  | Kheha",
+          DestinationStation_key: "E23",
+          train_list: [
+            {
+              trainNo: "021",
+              station: "เคหะฯ  | Kheha",
+              station_key: "E23",
+              time_come: "--",
+              time_come_num: -9,
+              time_come_double: -9.4,
+              status: "pending",
+            },
+            {
+              trainNo: "1",
+              station: "เคหะฯ  | Kheha",
+              station_key: "E23",
+              time_come: "180",
+              time_come_num: 3,
+              time_come_double: 2.6,
+              status: "pending",
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+/** A minimal valid arrivals reading for `code` (what the poller stores). */
 export function arrivalsFor(code: string, at = Date.now()): Arrivals {
   return {
     station: { code, name_en: code, name_th: code, line_color: "#76b729" },
@@ -28,20 +77,24 @@ type Responder = (code: string) => Response | Promise<Response>;
 /**
  * Replaces the global fetch for the upstream API only. Returns the list of
  * station codes requested, in order.
+ *
+ * The station code travels in the URL as `?station=` (the origin ignores
+ * query parameters) purely so a test can see which station a POST was for:
+ * the body itself is AES-GCM encrypted.
  */
 export function mockUpstream(respond: Responder): string[] {
   const calls: string[] = [];
   const realFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-    const match = /^\/arrivals\/(.+)$/.exec(url.pathname);
     // Anything else (the test runtime's own plumbing) goes through untouched.
-    if (url.hostname !== "bts-api.topmile.com" || !match) return realFetch(input, init);
-    calls.push(match[1]);
-    return respond(match[1]);
+    if (url.hostname !== "www.ebm.co.th") return realFetch(input, init);
+    const code = url.searchParams.get("station") ?? "";
+    calls.push(code);
+    return respond(code);
   });
   return calls;
 }
 
-export const ok: Responder = (code) => Response.json(arrivalsFor(code));
+export const ok: Responder = (code) => Response.json(ttaFor(code));
 export const status = (code: number): Responder => () => new Response("error", { status: code });

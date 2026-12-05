@@ -42,7 +42,8 @@ By hand:
 ```bash
 curl -sD - -o /dev/null -H 'Origin: https://bangkok-transit.com' https://live.bangkok-transit.com/arrivals.json
 curl -s https://live.bangkok-transit.com/arrivals.json | jq '{complete, status, poll}'
-curl -s https://bts-api.topmile.com/health; curl -s -o /dev/null -w '%{http_code}\n' https://bts-api.topmile.com/arrivals/CEN
+# 405 means the host is up; the real poll is a POST with an encrypted body (lib/bts-tta.ts).
+curl -s -o /dev/null -w '%{http_code}\n' https://www.ebm.co.th/mobapi-routemap/api/TTA/TrainTimeArrival
 ```
 
 The document's fields:
