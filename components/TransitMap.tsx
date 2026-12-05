@@ -852,19 +852,7 @@ export function TransitMap({
         }
         latest.current.onSelectStation(station);
         openPopup(map, popupsRef, station, latest);
-        // Bring the dot and its card fully on screen, panning no more than needed.
-        // The card renders a frame after it opens; measure it, then pan to fit it.
-        requestAnimationFrame(() => {
-          const card = popupsRef.current.get(station.code)?.popup.getElement();
-          if (!card) return;
-          const { width, height } = map.getCanvas().getBoundingClientRect();
-          const move = panToReveal(
-            map.project([station.lon, station.lat]),
-            { width, height },
-            cardRoom(card.getBoundingClientRect().height, POPUP_GAP_PX),
-          );
-          if (move) map.panBy([move.dx, move.dy], { duration: motionMs(350) });
-        });
+        revealCard(map, popupsRef, station);
       });
       map.on(
         "mouseenter",
@@ -1227,7 +1215,13 @@ export function TransitMap({
       // including a station picked from search - otherwise the preview would
       // show two different station UIs depending on how it was opened.
       if (latest.current.onStationOpen) latest.current.onStationOpen(focusStation);
-      else openPopup(map, popupsRef, focusStation, latest);
+      else {
+        openPopup(map, popupsRef, focusStation, latest);
+        // Already framed well enough that the camera stayed put: the card may
+        // still not fit above the dot (it would then flip below, over the
+        // map's bottom controls), so measure it and pan only if it must.
+        if (!move) revealCard(map, popupsRef, focusStation);
+      }
     };
     if (loadedRef.current) apply();
     else map.once("style.load", apply);
@@ -1310,6 +1304,25 @@ function focusCamera(
     }
   }
   return { center: [target.lon, target.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM_FLOOR) };
+}
+
+/**
+ * Bring a station dot and its freshly opened card fully on screen, panning no
+ * more than needed. The card renders a frame after it opens, so measure it
+ * then pan to fit it.
+ */
+function revealCard(map: maplibregl.Map, popups: RefObject<Map<string, { popup: maplibregl.Popup }>>, station: Station) {
+  requestAnimationFrame(() => {
+    const card = popups.current.get(station.code)?.popup.getElement();
+    if (!card) return;
+    const { width, height } = map.getCanvas().getBoundingClientRect();
+    const move = panToReveal(
+      map.project([station.lon, station.lat]),
+      { width, height },
+      cardRoom(card.getBoundingClientRect().height, POPUP_GAP_PX),
+    );
+    if (move) map.panBy([move.dx, move.dy], { duration: motionMs(350) });
+  });
 }
 
 /** MapLibre popup offset above the station dot (see openPopup). */
