@@ -16,6 +16,10 @@ Live arrivals come from the API behind www.bts.co.th — `www.ebm.co.th/mobapi-r
 - **Quirks** — departed trains still appear with a negative ETA and `time_come: "--"` (dropped on the way in); ETAs are fractional minutes (`time_come_double`); an empty platform list means "nothing coming", not "not running".
 - **No SLA** — it is someone else's private API. If the key rotates, every call fails with `ErrCode != 0` and the poller publishes `status.state = "down"` rather than invented times.
 
+### When the feed has nothing to say
+
+Between trains, before the first one, or while the feed is down, a card would be blank. BTS also publishes its timetable on the same host (`lib/bts-schedule.ts`): service frequency per band and the first/last train per station, as two plain POSTs per station. The poller fetches eight stations per alarm (a day's worth of TTL, one retry an hour after a failure) and publishes the result as `schedule` in the shared document; the station card shows `Scheduled every 6.5 min` inside a service band and `First train 05:27 · last 00:04` outside one. It is a published timetable, never a guessed departure — so a dead realtime feed still answers honestly instead of silently.
+
 So the browser can't talk to it, and nothing per-user may talk to it either: per-user polling would multiply upstream load (and our bill) by the number of riders, and hammer a private API we don't own.
 
 ## Data flow

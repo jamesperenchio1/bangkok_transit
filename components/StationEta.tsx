@@ -1,7 +1,7 @@
 "use client";
 
 import { useSettingsStore } from "@/lib/settings-store";
-import { useArrivals } from "@/lib/use-arrivals";
+import { useArrivals, useStationSchedule } from "@/lib/use-arrivals";
 import {
   arrivalClockTime,
   minutesLabel,
@@ -10,6 +10,7 @@ import {
   updatedAgoLabel,
 } from "@/lib/format-eta";
 import type { ArrivalPlatform } from "@/lib/bts";
+import { headwayLabel, scheduleNow } from "@/lib/bts-schedule";
 import type { Station } from "@/data/stations";
 import { useT, type Lang } from "@/lib/i18n";
 
@@ -84,6 +85,14 @@ export function StationEta({ station }: { station: Station }) {
   const { data, live, settled, now, upstreamDown, offline } = useArrivals(station.hasLiveArrivals ? station.code : null);
   const { t } = useT();
   const { showLiveTimes, upcomingCount: count } = useSettingsStore((s) => s.settings);
+  const schedule = useStationSchedule(station.hasLiveArrivals ? station.code : null);
+  const scheduled = (() => {
+    const service = scheduleNow(schedule, now);
+    if (!service) return null;
+    return service.kind === "service"
+      ? t.scheduledEvery(headwayLabel(service.every))
+      : t.scheduledHours(service.first, service.last);
+  })();
 
   if (!showLiveTimes) return null;
   if (!station.hasLiveArrivals) {
@@ -94,9 +103,14 @@ export function StationEta({ station }: { station: Station }) {
     // enough to show for this station at all (cold start still filling in,
     // or upstream/device offline for longer than MAX_SHOW_AGE_MS).
     return (
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
-      </p>
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
+        </p>
+        {scheduled ? (
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{scheduled}</p>
+        ) : null}
+      </div>
     );
   }
 
@@ -138,6 +152,9 @@ export function StationEta({ station }: { station: Station }) {
         <p className="text-xs text-neutral-500 dark:text-neutral-400">
           {live ? t.noArrivals : t.waitingTimes}
         </p>
+        {scheduled ? (
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{scheduled}</p>
+        ) : null}
         {updated}
       </div>
     );

@@ -92,7 +92,18 @@ const BUZZ = [300, 120, 300, 120, 600];
 const platformOf = () => test.info().project.metadata.platform as Platform;
 
 /** A finger on phones (touch events, as on a real device), a mouse on desktop. */
-const press = (target: Locator) => (platformOf() === "desktop" ? target.click() : target.tap());
+/**
+ * A phone sheet scrolls its content under a sticky header, and Playwright
+ * scrolls a control to the *top* edge before acting - straight under that
+ * header, where WebKit's tap waits for a hit-testable point until the test
+ * times out. Centring first is what a person does, and the tap stays honest:
+ * still a real tap, still actionability-checked.
+ */
+const press = async (target: Locator) => {
+  if (platformOf() === "desktop") return target.click();
+  await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  return target.tap();
+};
 
 const probe = (page: Page) => page.evaluate(() => (window as unknown as ProbeWindow).__probe);
 
