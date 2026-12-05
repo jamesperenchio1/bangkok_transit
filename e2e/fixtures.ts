@@ -209,8 +209,23 @@ export const test = base.extend<{ problems: string[]; placesOnline: boolean }>({
       }, placesOnline);
       const problems: string[] = [];
       page.on("pageerror", (err) => problems.push(`pageerror: ${err.message}`));
+      // The suite builds with a dummy NEXT_PUBLIC_GOOGLE_MAPS_API_KEY so the app
+      // offers online search, and Google rejects that key with 403. The browser
+      // logs that as "Failed to load resource" with no URL in the text, so the
+      // 403 is counted off the network events: exactly so many console lines
+      // may be forgiven, and only while Google is the one refusing. Anything
+      // else - a 403 from the tile host, a CSP refusal - still fails the test.
+      let googleRefused = 0;
+      page.on("response", (res) => {
+        if (res.status() === 403 && new URL(res.url()).hostname === "maps.googleapis.com") googleRefused += 1;
+      });
       page.on("console", (msg) => {
-        if (msg.type() === "error") problems.push(`console: ${msg.text()}`);
+        if (msg.type() !== "error") return;
+        if (googleRefused > 0 && msg.text().startsWith("Failed to load resource: the server responded with a status of 403")) {
+          googleRefused -= 1;
+          return;
+        }
+        problems.push(`console: ${msg.text()}`);
       });
       await page.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (e) =>
