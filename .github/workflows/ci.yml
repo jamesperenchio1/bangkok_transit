@@ -60,8 +60,8 @@ jobs:
         with:
           name: site-out
           path: out
-          # out/.well-known (the API catalog) is a hidden directory, which the
-          # action leaves out by default; the e2e jobs would then 404 on it.
+          # .well-known/ (the API catalog) is a dotfile path; the default
+          # archive drops hidden files and the shards then 404 on it.
           include-hidden-files: true
           retention-days: 1
 

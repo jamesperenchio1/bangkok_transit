@@ -1,6 +1,6 @@
 import type { Arrivals } from "./bts";
 import { arrivalClockTime, trainEtaMinutes, upcomingTrains } from "./format-eta";
-import { bangkokMinutes, clockLabel, clockMinutes, getService, serviceStatus, type ServiceStatus } from "./service-hours";
+import { bangkokMinutes, clockLabel, clockMinutes, getService, minutesUntilLast, serviceStatus, type ServiceStatus } from "./service-hours";
 import type { Lang } from "./i18n";
 import type { LineKey } from "@/data/stations";
 
@@ -63,6 +63,8 @@ export type ArrivalsView =
       /** Set when every platform shares one carried-over age; else see each platform. */
       carriedFrom: string | null;
       mixedCarriedFrom: boolean;
+      /** Set when upstream says last trains are near: the earliest of them. */
+      nearEnd: string | null;
       updatedAt: string;
       live: boolean;
     }
@@ -116,6 +118,23 @@ export function stationServicePhase(lines: (LineKey | null | undefined)[], now: 
     })
     .sort((a, b) => a.wait - b.wait)[0];
   return { status: soonest.status, line: soonest.line, first: soonest.service.first };
+}
+
+/**
+ * Clock time of the next "last departure" among the station's lines, for the
+ * "last trains soon" note. Upstream only flags `near_end_of_service`; the
+ * timetable says which line and when, so the note can name a time instead of
+ * a vague warning.
+ */
+function lastTrainClock(lines: (LineKey | null | undefined)[], now: number, lang: Lang): string | null {
+  let best: { until: number; clock: string } | null = null;
+  for (const line of lines) {
+    const until = minutesUntilLast(line, now);
+    const service = getService(line);
+    if (until === null || until < 0 || !service) continue;
+    if (!best || until < best.until) best = { until, clock: clockLabel(service.last, lang) };
+  }
+  return best?.clock ?? null;
 }
 
 export function arrivalView({ data, lines, now, lang, count, settled, offline, upstreamDown, live }: ArrivalsInput): ArrivalsView {
@@ -187,6 +206,7 @@ export function arrivalView({ data, lines, now, lang, count, settled, offline, u
     platforms,
     carriedFrom: carried.size === 1 ? [...carried][0] : null,
     mixedCarriedFrom: carried.size > 1,
+    nearEnd: data.near_end_of_service ? lastTrainClock(lines, now, lang) : null,
     updatedAt: data.timestamp,
     live,
   };

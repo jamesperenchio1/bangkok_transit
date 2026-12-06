@@ -3,7 +3,7 @@
 // Pure data in, plain objects out - no React, no runtime-specific imports -
 // so the pages, sitemap, llms.txt and tests all agree on one source of truth.
 import type { Metadata } from "next";
-import { shownCode, stations, stationsByCode, type LineKey, type Station } from "@/data/stations";
+import { shownCode, stationPath, stationSlug, stations, stationsByCode, type LineKey, type Station } from "@/data/stations";
 import lineSequences from "@/data/line-sequences.json";
 import { findPath, type PathResult } from "@/lib/transit-graph";
 
@@ -68,22 +68,12 @@ export const linesBySlug = new Map(LINES.map((l) => [l.slug, l]));
 
 const sequences = lineSequences as Record<LineKey, string[][]>;
 
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/\(.*?\)/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-/** `siam-cen`, `mo-chit-n8`: the name for keywords, the code for uniqueness. */
-export function stationSlug(s: Station): string {
-  return `${slugify(s.nameEn)}-${s.code.toLowerCase()}`;
-}
+// Slugs live with the station data so the map cards can link to a station
+// page without importing this module's JSON-LD and route tables.
+export { stationPath, stationSlug };
 
 export const stationsBySlug = new Map(stations.map((s) => [stationSlug(s), s]));
 
-export const stationPath = (s: Station) => `/stations/${stationSlug(s)}`;
 export const linePath = (l: LineInfo) => `/lines/${l.slug}`;
 /** Deep link into the interactive map (the app reads ?from=&to= on load). */
 export const mapLink = (from?: Station, to?: Station) => {

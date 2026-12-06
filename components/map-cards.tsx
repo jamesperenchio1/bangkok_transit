@@ -1,11 +1,13 @@
 "use client";
 
-import { shownCode, type Station } from "@/data/stations";
+import Link from "next/link";
+import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
 import { GooglePlaceMap } from "@/components/GooglePlaceMap";
-import { lineName, readableTextColor } from "@/lib/line-colors";
+import { readableTextColor } from "@/lib/line-colors";
+import { LineChips } from "@/components/LineChips";
 import { stationName, useT } from "@/lib/i18n";
 import { stationLineColor } from "@/lib/map-data";
 import { distanceLabel } from "@/lib/nearest-station";
@@ -36,7 +38,7 @@ export interface CardRouteState {
 function CardStationName({ station }: { station: Station }) {
   const { lang } = useT();
   return (
-    <span className="truncate text-base font-semibold text-neutral-900 dark:text-neutral-100">
+    <span className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
       {stationName(station, lang)}
     </span>
   );
@@ -56,28 +58,18 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         </span>
         <CardStationName station={station} />
       </div>
-      {station.lines.length > 1 ? (
-        // An interchange only shows its first line in the code chip; name the
-        // rest too, or Siam and its neighbours look like different systems.
-        <div className="flex flex-wrap gap-1">
-          {station.lines.map((line) => (
-            <span
-              key={line.line}
-              // Neutral chip with a colour dot: white text on a line's own colour
-              // fails contrast for the lighter lines at this size (axe).
-              className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium leading-tight text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: line.color }} aria-hidden="true" />
-              {lineName(line.line, lang)}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {station.lines.length > 1 ? <LineChips lines={station.lines} lang={lang} /> : null}
       <StationFacts
         exits={station.exits}
         landmark={station.landmark}
         labels={{ exits: t.exits, landmark: t.landmarkNear }}
       />
+      <Link
+        href={stationPath(station)}
+        className="self-start text-[11px] font-medium text-green-800 underline underline-offset-2 dark:text-green-400"
+      >
+        {t.stationPage}
+      </Link>
       <StationActions station={station} {...route} />
       <ReportIssue
         trigger="link"

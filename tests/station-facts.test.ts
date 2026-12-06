@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exitItems } from "@/components/StationFacts";
+import { stationFactsOverlay, stationsByCode } from "@/data/stations";
 
 describe("station exits", () => {
   it("collapses a run of generic exits into one range", () => {
@@ -23,5 +24,15 @@ describe("station exits", () => {
   it("does not renumber or invent exits", () => {
     expect(exitItems([])).toEqual([]);
     expect(exitItems(["Exit 3", "Exit 1", "Exit 2"])).toEqual(["Exit 3", "Exit 1", "Exit 2"]);
+  });
+
+  it("curated facts name real stations and never carry empty values", () => {
+    for (const [code, facts] of Object.entries(stationFactsOverlay)) {
+      expect(stationsByCode.has(code), `${code} is not a station code`).toBe(true);
+      if (facts.exits) {
+        expect(facts.exits.length).toBeGreaterThan(0);
+        for (const exit of facts.exits) expect(exit.trim()).not.toBe("");
+      }
+    }
   });
 });

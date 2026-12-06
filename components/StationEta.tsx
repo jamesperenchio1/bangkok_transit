@@ -198,6 +198,11 @@ export function StationEta({ station }: { station: Station }) {
           {t.asOf(updatedAgoLabel(view.carriedFrom, now, t))}
         </p>
       ) : null}
+      {view.nearEnd ? (
+        <p className="text-[11px] leading-tight text-amber-800 dark:text-amber-300">
+          {t.lastTrainsSoon(view.nearEnd)}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
         {view.platforms.map((platform) => (
           <PlatformTimes
