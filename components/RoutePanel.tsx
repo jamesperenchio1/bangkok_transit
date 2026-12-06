@@ -102,11 +102,13 @@ export interface RoutePanelProps {
   userPosition: GeoPosition | null;
   stopAlert: StopAlert;
   onClose: () => void;
+  /** Tapping a stop in the list shows it on the map, keeping the sheet open. */
+  onFocusStation?: (station: Station) => void;
   /** Turn lines back on for routes (the one-tap fix when they are what is in the way). */
   onUseLines?: (lines: LineKey[]) => void;
 }
 
-export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines }: RoutePanelProps) {
+export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusStation, onUseLines }: RoutePanelProps) {
   const open = state !== null;
   const { lang, t } = useT();
   const settings = useSettingsStore((s) => s.settings);
@@ -577,7 +579,11 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
 
                   const isDestination = isLast;
                   return (
-                    <li key={`${leg.station.code}-${i}`} className="flex items-stretch gap-3">
+                    <li
+                      key={`${leg.station.code}-${i}`}
+                      className="bt-rise flex items-stretch gap-3"
+                      style={{ "--i": Math.min(i, 12) } as React.CSSProperties}
+                    >
                       <div className="relative w-4 shrink-0">
                         {i > 0 &&
                           (leg.mode === "walk" ? (
@@ -610,9 +616,13 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                       </div>
                       <div className={`flex-1 py-1.5 ${isDestination ? "pb-3" : ""}`}>
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium">
-                          <span className={isDestination ? "font-semibold" : undefined}>
+                          <button
+                            type="button"
+                            onClick={() => onFocusStation?.(leg.station)}
+                            className={`rounded text-left hover:underline hover:underline-offset-2 ${isDestination ? "font-semibold" : ""}`}
+                          >
                             {stationName(leg.station, lang)}
-                          </span>
+                          </button>
                           <span className="rounded bg-neutral-100 px-1 py-px font-mono text-[10px] font-semibold tracking-wide text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                             {shownCode(leg.station)}
                           </span>

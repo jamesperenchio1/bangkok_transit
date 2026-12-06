@@ -697,6 +697,7 @@ export function HomeClient({
         userPosition={position}
         stopAlert={stopAlert}
         onClose={() => setSheetOpen(false)}
+        onFocusStation={(station) => setFocusStation({ ...station })}
         onUseLines={(lines) =>
           useSettingsStore.getState().update({ unusedLines: unusedLines.filter((l) => !lines.includes(l)) })
         }
