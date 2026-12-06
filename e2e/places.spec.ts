@@ -98,8 +98,9 @@ test.describe("place search", () => {
     await page.route("https://places.googleapis.com/**", (route) => route.abort());
     await page.goto("/");
     await page.getByRole("button", { name: "Search stations" }).click();
-    await page.getByRole("combobox").fill("siam");
-    await expect(page.getByRole("option", { name: /Siam/ }).first()).toBeVisible();
+    // A query the bundled place index cannot answer, so the online lookup
+    // (which is skipped when the bundle already fills the results) is made.
+    await page.getByRole("combobox").fill("zzzz-no-such-place");
     await expect(page.getByText(/Place search unavailable/)).toBeVisible();
     // The browser logs the aborted request itself; that is the scenario.
     forgiveNetworkErrors(problems);

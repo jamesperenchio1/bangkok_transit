@@ -63,9 +63,11 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
           {station.lines.map((line) => (
             <span
               key={line.line}
-              className="rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight"
-              style={{ backgroundColor: line.color, color: readableTextColor(line.color) }}
+              // Neutral chip with a colour dot: white text on a line's own colour
+              // fails contrast for the lighter lines at this size (axe).
+              className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium leading-tight text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
             >
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: line.color }} aria-hidden="true" />
               {lineName(line.line, lang)}
             </span>
           ))}

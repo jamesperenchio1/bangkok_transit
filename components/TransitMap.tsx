@@ -827,6 +827,8 @@ export function TransitMap({
         // A theme switch: the train layers are gone with the old style, and
         // the data/paint effects below re-apply themselves off `styleEpoch`.
         startTrains();
+        const selected = selectedStations.get(map);
+        if (selected) setSelected(map, selected);
         setStyleEpoch((n) => n + 1);
         return;
       }
@@ -1322,8 +1324,13 @@ function revealCard(map: maplibregl.Map, popups: RefObject<Map<string, { popup: 
 /** MapLibre popup offset above the station dot (see openPopup). */
 const POPUP_GAP_PX = 12;
 
+const selectedStations = new WeakMap<maplibregl.Map, Station | null>();
+
 /** Ring on the tapped station, or none. The radius animates from the dot outwards. */
 function setSelected(map: maplibregl.Map, station: Station | null) {
+  // Remembered per map so a theme switch (setStyle drops our source) can put
+  // the ring back under the card that is still open.
+  selectedStations.set(map, station);
   const source = map.getSource<maplibregl.GeoJSONSource>(SELECTED_SOURCE);
   if (!source || !map.getLayer(SELECTED_LAYER)) return;
   map.setPaintProperty(SELECTED_LAYER, "circle-radius-transition", { duration: motionMs(220), delay: 0 });
