@@ -174,6 +174,16 @@ cd cloudflare/poller && npm install && npm run typecheck && npm test && npm run 
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every push/PR.
+Checks run beside the browser work rather than in front of it: one job lints,
+typechecks, runs the unit tests and audits, a second builds `out/` once, and
+three e2e shards plus the perf job download that build and set
+`E2E_PREBUILT=1` so `scripts/e2e-server.mjs` serves it instead of letting
+wrangler rebuild the export per shard. The `mobile` project runs only
+`mobile.spec.ts` - every other spec sets its own viewport where it matters -
+and the webServer port is derived from the checkout path, so two worktrees
+never share a server (a reused one from elsewhere silently tests that
+worktree's build). Don't run the whole suite on this Mac; it needs a browser
+and real tiles, and CI is cheaper.
 Deploys are Cloudflare Workers Builds on push to `main` (site from the repo
 root, poller from `cloudflare/poller`). `live-check.yml` checks production
 every 30 minutes.
