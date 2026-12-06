@@ -1,6 +1,7 @@
 "use client";
 
-import { shownCode, type Station } from "@/data/stations";
+import Link from "next/link";
+import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
@@ -76,6 +77,12 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         landmark={station.landmark}
         labels={{ exits: t.exits, landmark: t.landmarkNear }}
       />
+      <Link
+        href={stationPath(station)}
+        className="self-start text-[11px] font-medium text-green-800 underline underline-offset-2 dark:text-green-400"
+      >
+        {t.stationPage}
+      </Link>
       <StationActions station={station} {...route} />
       <ReportIssue
         trigger="link"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stationsByCode } from "@/data/stations";
-import { getService, serviceStatus, scheduledWaitMinutes } from "@/lib/service-hours";
+import { getService, minutesUntilLast, serviceStatus, scheduledWaitMinutes } from "@/lib/service-hours";
 import { tripTiming } from "@/lib/trip-time";
 import type { PathResult } from "@/lib/transit-graph";
 
@@ -8,6 +8,10 @@ import type { PathResult } from "@/lib/transit-graph";
 const NOON = Date.UTC(2026, 0, 15, 5, 0);
 // 2026-01-15 03:00 Bangkok = 2026-01-14T20:00Z.
 const NIGHT = Date.UTC(2026, 0, 14, 20, 0);
+// 2026-01-15 23:00 Bangkok = 16:00Z, one hour before the 00:05 last train.
+const LATE = Date.UTC(2026, 0, 15, 16, 0);
+// 2026-01-16 00:02 Bangkok = 2026-01-15T17:02Z, three minutes of service left.
+const LAST_GASP = Date.UTC(2026, 0, 15, 17, 2);
 
 function path(overrides: Partial<PathResult> = {}): PathResult {
   const start = stationsByCode.get("N15")!;
@@ -70,5 +74,24 @@ describe("trip timing", () => {
     expect(serviceStatus("sukhumvit", NOON)).toBe("running");
     expect(tripTiming(path(), null, NIGHT).service).toBe("notStarted");
     expect(tripTiming(path(), null, NIGHT).firstTrain).toBe(service.first);
+  });
+
+  it("counts the minutes left before the last train, across midnight", () => {
+    // Sukhumvit runs 05:15-00:05, so noon is 725 minutes from the last train.
+    expect(minutesUntilLast("sukhumvit", NOON)).toBe(725);
+    expect(minutesUntilLast("sukhumvit", LATE)).toBe(65);
+    // Before the first train the last one is behind us, not a full day ahead.
+    expect(minutesUntilLast("sukhumvit", NIGHT)).toBeLessThan(0);
+    expect(minutesUntilLast(null, NOON)).toBeNull();
+  });
+
+  it("warns when the wait would outlast the last train", () => {
+    expect(tripTiming(path(), null, NOON).lastTrainRisk).toBe(false);
+    expect(tripTiming(path(), null, NOON).lastTrain).toBe("00:05");
+    // 00:02: three minutes of service, a four-minute wait - the rider misses it.
+    const risk = tripTiming(path(), null, LAST_GASP);
+    expect(risk.service).toBe("running");
+    expect(risk.waitMinutes).toBe(4);
+    expect(risk.lastTrainRisk).toBe(true);
   });
 });

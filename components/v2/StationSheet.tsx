@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
-import { shownCode, type Station } from "@/data/stations";
+import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
@@ -219,6 +219,12 @@ export function StationSheet({
             onSetStart={onSetStart}
             onSetDestination={onSetDestination}
           />
+          <Link
+            href={stationPath(station)}
+            className="mt-2 inline-block text-[11px] font-medium text-green-800 underline underline-offset-2 dark:text-green-400"
+          >
+            {t.stationPage}
+          </Link>
           <div className="mt-3">
             <ReportIssue
               trigger="link"

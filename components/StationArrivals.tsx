@@ -154,6 +154,11 @@ export function StationArrivals({ station }: { station: Station }) {
               {t.asOf(updatedAgoLabel(view.carriedFrom, now, t))}
             </p>
           ) : null}
+          {view.nearEnd ? (
+            <p className="mt-2 text-xs leading-tight text-amber-800 dark:text-amber-300">
+              {t.lastTrainsSoon(view.nearEnd)}
+            </p>
+          ) : null}
           <ul className="mt-2 flex flex-col gap-3">
             {view.platforms.map((platform) => (
               <li key={platform.platform}>

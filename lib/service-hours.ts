@@ -68,6 +68,24 @@ export function serviceStatus(line: LineKey | null | undefined, now: number | Da
   return minutes >= first || minutes <= last ? "running" : "notStarted";
 }
 
+/**
+ * Minutes until the line's last departure from its terminus, negative once it
+ * has gone. Measured inside the service window, so 05:15–00:05 returns 15 at
+ * 23:50 rather than -1430. The route sheet uses this to say whether the trip
+ * it just planned is still makeable, and to warn when last trains are near.
+ */
+export function minutesUntilLast(line: LineKey | null | undefined, now: number | Date = Date.now()): number | null {
+  const service = getService(line);
+  if (!service) return null;
+  const first = clockMinutes(service.first);
+  const last = clockMinutes(service.last);
+  if (first === null || last === null) return null;
+  // A window that ends at (or crosses) midnight is a full day, not zero.
+  const window = (last - first + 1440) % 1440 || 1440;
+  const elapsed = (bangkokMinutes(now) - first + 1440) % 1440;
+  return window - elapsed;
+}
+
 /** Minutes between trains at this hour (peak, daytime, or late evening). */
 export function headwayMinutes(line: LineKey | null | undefined, now: number | Date = Date.now()): number | null {
   const service = getService(line);
