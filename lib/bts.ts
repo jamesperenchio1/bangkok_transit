@@ -1,17 +1,14 @@
 /**
- * Client for the undocumented bts-api.topmile.com live-arrivals API.
+ * Arrival types, validation and freshness rules shared by the poller and the
+ * browser. The upstream call itself lives in ./bts-tta (server-only: it holds
+ * the encryption the official BTS endpoint requires), and only the shared
+ * poller (cloudflare/poller) ever calls it — it publishes one document for
+ * everybody.
  *
- * Has no Access-Control-Allow-Origin header, so it can never be called from
- * the browser directly — all access goes through the one shared poller
- * (cloudflare/poller), which publishes a single document for everybody.
- *
- * Coverage is BTS Sukhumvit + Silom only; other codes (or Gold/Yellow/Pink)
- * return 400/"unavailable". `timestamp` in the payload is UTC despite
- * looking like a naive local time — parse it as UTC or every countdown will
- * be off by 7 hours (Asia/Bangkok).
+ * Coverage is BTS Sukhumvit + Silom only; other lines have no live feed.
+ * `timestamp` is UTC. A naive time (no `Z`) is UTC — parse it that way or
+ * every countdown will be off by 7 hours (Asia/Bangkok).
  */
-export const UPSTREAM = "https://bts-api.topmile.com";
-export const UPSTREAM_TIMEOUT_MS = 8_000;
 
 /**
  * Arrivals younger than this are "live". Older ones are still shown - a
@@ -26,6 +23,19 @@ export const UPSTREAM_TIMEOUT_MS = 8_000;
  * station (cloudflare/poller).
  */
 export const FRESH_FOR_MS = 90_000;
+
+/**
+ * How old a reading may be before it is "last known", given the poller's own
+ * cadence. During service that is FRESH_FOR_MS; overnight the poller
+ * deliberately polls every 5 minutes (nothing is running), so holding the
+ * same 90s rule would flag every card "last known" for most of the night.
+ * One poll interval plus a minute of slack is the honest threshold either way.
+ */
+export function freshFor(poll?: { quiet?: boolean; everyMs?: number } | null): number {
+  if (!poll?.quiet) return FRESH_FOR_MS;
+  const cadence = poll.everyMs && poll.everyMs > 0 ? poll.everyMs : 5 * 60_000;
+  return Math.min(MAX_SHOW_AGE_MS, Math.max(FRESH_FOR_MS, cadence + 60_000));
+}
 
 /**
  * Past this age an entry is dropped everywhere (server snapshot, client
@@ -82,8 +92,12 @@ export function ageMs(timestampIso: string, now = Date.now()): number {
   return Number.isNaN(dataAt) ? Infinity : now - dataAt;
 }
 
-export function isFresh(timestampIso: string, now = Date.now()): boolean {
-  return ageMs(timestampIso, now) < FRESH_FOR_MS;
+export function isFresh(
+  timestampIso: string,
+  now = Date.now(),
+  poll?: { quiet?: boolean; everyMs?: number } | null,
+): boolean {
+  return ageMs(timestampIso, now) < freshFor(poll);
 }
 
 /** Recent enough to show at all (see MAX_SHOW_AGE_MS), live or not. */
@@ -143,24 +157,3 @@ export function deadlineAfter(ms: number): { signal: AbortSignal; clear: () => v
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
-/**
- * `deadline` lets a caller cut the call short on top of the per-call
- * timeout.
- */
-export async function fetchUpstream(code: string, deadline?: AbortSignal): Promise<Arrivals> {
-  const timeout = deadlineAfter(UPSTREAM_TIMEOUT_MS);
-  const signal = deadline ? AbortSignal.any([timeout.signal, deadline]) : timeout.signal;
-  try {
-    const res = await fetch(`${UPSTREAM}/arrivals/${code}`, { signal, cache: "no-store" });
-    if (!res.ok) {
-      throw new Error(`upstream ${res.status} for ${code}`);
-    }
-    const data = await res.json();
-    if (!isValidArrivals(data)) {
-      throw new Error(`upstream returned malformed arrivals for ${code}`);
-    }
-    return data;
-  } finally {
-    timeout.clear();
-  }
-}

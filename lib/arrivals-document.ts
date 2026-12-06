@@ -7,6 +7,7 @@ import {
   type ArrivalPlatform,
   type Arrivals,
 } from "./bts";
+import type { ScheduleMap } from "./bts-schedule";
 
 /**
  * The one shared arrivals document every client reads
@@ -32,6 +33,12 @@ export interface ArrivalsDocument {
   status?: UpstreamStatus;
   /** What the latest poll did - diagnostics only, ignored by the client. */
   poll?: PollReport;
+  /**
+   * Published timetable per station, so a dead realtime feed can still say
+   * "every 6 min" instead of nothing (lib/bts-schedule.ts). Absent until the
+   * poller has fetched it, and for stations whose timetable call failed.
+   */
+  schedule?: ScheduleMap;
 }
 
 /**
@@ -69,6 +76,15 @@ export interface PollReport {
   ok: number;
   /** Stations that didn't, with why: an HTTP status, "timeout", "deadline", "skipped", ... */
   failed: Record<string, string>;
+  /**
+   * How long until the next poll, so clients can tell a slower cadence apart
+   * from a stalled one. Overnight the poller polls every 5 minutes by design,
+   * and a 90s freshness rule would then mark every card "last known" for
+   * most of the night. Optional: older documents don't carry it.
+   */
+  everyMs?: number;
+  /** True while the poller is in its overnight quiet window. */
+  quiet?: boolean;
 }
 
 /**
@@ -195,6 +211,7 @@ export function buildArrivalsDocument(
   now = Date.now(),
   poll?: PollReport,
   status?: UpstreamStatus,
+  schedule?: ScheduleMap,
 ): { document: ArrivalsDocument; cacheControl: string } {
   const down = status?.state === "down";
   const arrivals: Record<string, Arrivals> = {};
@@ -209,7 +226,14 @@ export function buildArrivalsDocument(
   const complete = (pollComplete && freshCount > 0) || down;
   const seconds = down ? EDGE_DOWN_SECONDS : complete ? EDGE_FRESH_SECONDS : EDGE_FILLING_SECONDS;
   return {
-    document: { arrivals, total: codes.length, complete, ...(status && { status }), ...(poll && { poll }) },
+    document: {
+      arrivals,
+      total: codes.length,
+      complete,
+      ...(status && { status }),
+      ...(poll && { poll }),
+      ...(schedule && Object.keys(schedule).length > 0 && { schedule }),
+    },
     // max-age=0: browsers always come back to the edge; s-maxage: the edge
     // holds one copy for everybody.
     cacheControl: `public, max-age=0, s-maxage=${seconds}${complete ? `, stale-if-error=${EDGE_STALE_IF_ERROR_SECONDS}` : ""}`,

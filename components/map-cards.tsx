@@ -2,9 +2,10 @@
 
 import { shownCode, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
+import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
 import { GooglePlaceMap } from "@/components/GooglePlaceMap";
-import { LINE_COLORS, LINE_NAMES, readableTextColor } from "@/lib/line-colors";
+import { lineName, readableTextColor } from "@/lib/line-colors";
 import { stationName, useT } from "@/lib/i18n";
 import { stationLineColor } from "@/lib/map-data";
 import { distanceLabel } from "@/lib/nearest-station";
@@ -55,15 +56,26 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         </span>
         <CardStationName station={station} />
       </div>
-      <StationLines station={station} />
-      {station.landmark && (
-        <p className="text-xs text-neutral-600 dark:text-neutral-400">{station.landmark}</p>
-      )}
-      {station.exits && station.exits.length > 0 && (
-        <p className="text-xs text-neutral-600 dark:text-neutral-400">
-          Exits: {station.exits.join(", ")}
-        </p>
-      )}
+      {station.lines.length > 1 ? (
+        // An interchange only shows its first line in the code chip; name the
+        // rest too, or Siam and its neighbours look like different systems.
+        <div className="flex flex-wrap gap-1">
+          {station.lines.map((line) => (
+            <span
+              key={line.line}
+              className="rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight"
+              style={{ backgroundColor: line.color, color: readableTextColor(line.color) }}
+            >
+              {lineName(line.line, lang)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <StationFacts
+        exits={station.exits}
+        landmark={station.landmark}
+        labels={{ exits: t.exits, landmark: t.landmarkNear }}
+      />
       <StationActions station={station} {...route} />
       <ReportIssue
         trigger="link"
@@ -71,27 +83,6 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         context={{ focusStationCode: station.code, lang }}
         label={t.reportContextual}
       />
-    </div>
-  );
-}
-
-/** Every line that stops here, by name and colour, so an interchange reads as one at a glance. */
-function StationLines({ station }: { station: Station }) {
-  const { t } = useT();
-  const lines = [...new Set(station.lines.map((l) => l.line))];
-  return (
-    // A labelled group, not a list: the card's only <ul>/listitems are the
-    // arrivals, and the e2e suite counts them.
-    <div role="group" className="flex flex-wrap gap-1.5" aria-label={t.linesAtStation}>
-      {lines.map((line) => (
-        <span
-          key={line}
-          className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-        >
-          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: LINE_COLORS[line] }} aria-hidden="true" />
-          {LINE_NAMES[line]}
-        </span>
-      ))}
     </div>
   );
 }

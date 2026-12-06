@@ -30,8 +30,10 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
     straight line if there is no key or the call fails). They use a browser key
     restricted by HTTP referrer and API, with daily quotas and a budget alert.
     They are billed per request when enabled; never put them in the default path.
-- **Never per-user calls to `bts-api.topmile.com`.** It has no CORS, no batch
-  endpoint and a ~180/min rate limit; only `cloudflare/poller` talks to it.
+- **Never per-user calls to the arrivals upstream.** Live times come from the
+  API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, encrypted request
+  — see `lib/bts-tta.ts`). It has no batch endpoint and is not ours; only
+  `cloudflare/poller` talks to it.
 - **Honest live data.** Old readings are shown as last-known with their age
   (amber), dropped after 30 min, and an upstream outage is named as such.
 - **UI changes go through the shared modules and the motion system.** Visual
@@ -137,6 +139,13 @@ Light Red (RW) are separate lines that share Krung Thep Aphiwat.
   `[lat, lon]`. Convert at GeoJSON build time.
 - Upstream `timestamp`s are UTC without a `Z`; always parse via `ageMs`/
   `parseUtc`.
+- `lib/i18n.ts` is a client module (`"use client"`). Server components take
+  strings from `lib/i18n-strings.ts`, the hook-free table it re-exports; import
+  the former into a page and the prerender fails with an undefined object.
+- Station live times are decided once in `lib/arrivals-view.ts` and drawn by
+  `StationEta` (card, sheet) and `StationArrivals` (station page); station
+  facts go through `components/StationFacts.tsx`. Change the model or the
+  component, never one surface, or the three drift apart again.
 - The poller's entry module (`cloudflare/poller/src/index.ts`) may export
   only the Durable Object class and the default handler - workerd rejects
   the Worker if any other named export isn't a class/handler. `npm run
@@ -174,6 +183,16 @@ cd cloudflare/poller && npm install && npm run typecheck && npm test && npm run 
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every push/PR.
+Checks run beside the browser work rather than in front of it: one job lints,
+typechecks, runs the unit tests and audits, a second builds `out/` once, and
+three e2e shards plus the perf job download that build and set
+`E2E_PREBUILT=1` so `scripts/e2e-server.mjs` serves it instead of letting
+wrangler rebuild the export per shard. The `mobile` project runs only
+`mobile.spec.ts` - every other spec sets its own viewport where it matters -
+and the webServer port is derived from the checkout path, so two worktrees
+never share a server (a reused one from elsewhere silently tests that
+worktree's build). Don't run the whole suite on this Mac; it needs a browser
+and real tiles, and CI is cheaper.
 Deploys are Cloudflare Workers Builds on push to `main` (site from the repo
 root, poller from `cloudflare/poller`). `live-check.yml` checks production
 every 30 minutes.

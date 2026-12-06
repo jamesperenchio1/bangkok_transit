@@ -8,15 +8,19 @@
 
 ## The constraint that shapes everything
 
-Live arrivals come from `bts-api.topmile.com`, an undocumented third-party API:
+Live arrivals come from the API behind www.bts.co.th — `www.ebm.co.th/mobapi-routemap`, the official BTS website's own feed. The third-party host we used before (`bts-api.topmile.com`) began answering `403 {"error":"forbidden"}` on every data path on 2026-11-30 (its `/health` still says ok), so the poller reproduces the BTS site's own request instead — see `lib/bts-tta.ts`.
 
-- **No CORS header** — browsers can't call it.
-- **No batch endpoint** — one request per station (60 BTS Sukhumvit/Silom codes). Probed: `/arrivals/all`, comma lists, `/arrivals/batch`, multi-segment paths all 400/404.
-- **Rate limited** — HTTP 429 at around 180 calls/minute.
-- **Quirks** — `timestamp` is UTC with no `Z` (parse it as local time and every countdown is 7 hours off); stations outside its coverage can return `200` with no `platforms`.
-- **No SLA** — as of 2026-10-15 every data endpoint returns 500 while `/health` says ok.
+- **Encrypted request** — the JSON body is AES-256-GCM and the key+IV travel RSA-encrypted (PKCS#1 v1.5) in an `Authkey` header. Workers' WebCrypto has no PKCS#1 v1.5, so that block is padded and exponentiated by hand with `BigInt`; AES-GCM uses `crypto.subtle`.
+- **One request per station** — no batch endpoint (60 BTS Sukhumvit/Silom codes).
+- **Coverage is BTS Sukhumvit + Silom** — the other lines have no live feed; a code outside coverage returns `IsSuccess: false`.
+- **Quirks** — departed trains still appear with a negative ETA and `time_come: "--"` (dropped on the way in); ETAs are fractional minutes (`time_come_double`); an empty platform list means "nothing coming", not "not running".
+- **No SLA** — it is someone else's private API. If the key rotates, every call fails with `ErrCode != 0` and the poller publishes `status.state = "down"` rather than invented times.
 
-So the browser can't talk to it, and nothing per-user may talk to it either: per-user polling would multiply upstream load (and our bill) by the number of riders, and trip the rate limit at a handful of users.
+### When the feed has nothing to say
+
+Between trains, before the first one, or while the feed is down, a card would be blank. BTS also publishes its timetable on the same host (`lib/bts-schedule.ts`): service frequency per band and the first/last train per station, as two plain POSTs per station. The poller fetches eight stations per alarm (a day's worth of TTL, one retry an hour after a failure) and publishes the result as `schedule` in the shared document; the station card shows `Scheduled every 6.5 min` inside a service band and `First train 05:27 · last 00:04` outside one. It is a published timetable, never a guessed departure — so a dead realtime feed still answers honestly instead of silently.
+
+So the browser can't talk to it, and nothing per-user may talk to it either: per-user polling would multiply upstream load (and our bill) by the number of riders, and hammer a private API we don't own.
 
 ## Data flow
 
@@ -93,8 +97,11 @@ Android's back button and the iOS edge swipe fire `popstate`; a static export ha
 - One store and one polling loop for the whole app; opening a station never makes a request. The loop starts once the map has painted (see *Load order*), so the first poll no longer competes with the map's own download.
 - Seeded from `localStorage` (validated — a stored entry may predate a schema change) so times show before the first response.
 - Polling is adaptive to the link and the data: every 15 s normally, 30 s on 3G, 60 s on 2G/slow-2G or with Data Saver on (the Network Information API, where the browser has it), and 2 s while the shared document is still filling after a cold start (bounded, never reset, so one silent station can't keep every tab fast-polling). It re-arms at the new cadence when the connection changes, without sending an extra request. Five quick retries follow the rider returning to the tab or reconnecting. It stops in hidden tabs and with *Pause live updates*; polls immediately on return, on `online`, and on back/forward-cache restore; a watchdog restarts a dead chain. A failure never speeds it up.
-- Merges by newest reading per station, so a partial or empty response never wipes what's on screen.
-- Readings older than 90 s are shown as *last known* (amber, with their age); older than 30 min they're dropped everywhere — server, store and render. If the poller reports the upstream down, the card says so.
+- Merges by newest reading per station, so a partial or empty response never wipes what's on screen. When a newer reading stops listing a direction, its older trains are kept, re-timed, and stamped `carried_from` so the card can say how old they really are.
+- What the live-times block says is decided once, in `lib/arrivals-view.ts`, and drawn twice: `components/StationEta.tsx` (map card, v2 sheet) and `components/StationArrivals.tsx` (station page). Outside the timetable — or when the next live train is more than 20 minutes out — it returns *service has not started / has ended* with the first train per direction, instead of counting down tomorrow's first trains at 3am.
+- Station facts are one component too: `components/StationFacts.tsx` draws the landmark and exits for the map card, the v2 sheet and the station page, so the same station reads the same everywhere. Runs of bare exits collapse to `1–4`.
+- Readings older than the freshness window are shown as *last known* (amber, with their age); older than 30 min they're dropped everywhere — server, store and render. If the poller reports the upstream down, the card says so.
+- The window follows the poller's own cadence rather than a fixed 90 s. The published document carries `poll.everyMs` and `poll.quiet`; overnight (01:15–04:45 Bangkok) the poller deliberately polls every five minutes, so the window widens to `everyMs + 60 s` (capped at 30 min). Without that, every card and every station page claimed *last known* for ~80% of the night while nothing was wrong.
 - The service worker never caches `arrivals.json` (`NetworkOnly`): a cached copy's old `Date` header would wind the client's clock back and make stale times look live.
 
 ## Offline (`app/sw.ts`, `lib/offline-warm.ts`)
@@ -161,11 +168,11 @@ The map draws BTS Sukhumvit and Silom trains moving along the track. The feed ha
 
 `findPath` returns in-system minutes only; its total deliberately excludes the wait for the first train. `tripTiming(path, arrivals, now)` adds that wait once, from the live next arrival in the boarding direction when the station has fresh BTS data, otherwise half the line's headway at this hour. Both the header and the route sheet use this one helper, so the two numbers cannot disagree.
 
-`data/service-hours.json` holds each line's first/last departure and typical peak/off-peak/late headways in Bangkok wall-clock time. `serviceStatus` treats a window that crosses midnight (05:15–00:05) as two intervals; outside it the route sheet warns that service has ended and names the first train. The file is a curated fallback until `scripts/build-service-hours.ts` measures the same numbers from the Namtang GTFS feed.
+`data/service-hours.json` holds each line's first/last departure and typical peak/off-peak/late headways in Bangkok wall-clock time. `serviceStatus` treats a window that crosses midnight (05:15–00:05) as two intervals: running from 05:15 to 00:05, and *not started* for the 00:05–05:15 gap, which is before today's first train. Outside the timetable the route sheet says so and names the first train, and the station card, the v2 sheet and the station page use the same phase. The file is a curated fallback until `scripts/build-service-hours.ts` measures the same numbers from the Namtang GTFS feed.
 
 ## Station details and local search (`data/stations.json`, `data/places.json`, `lib/places-index.ts`)
 
-Stations carry optional `exits` and `landmark`; station pages and map cards render them when present, and nothing is invented when a source has no entrance data. `data/places.json` is a bundled index of well-known places mapped to their nearest station; it is loaded as its own chunk on the first non-empty search query (so its ~100 KB never reaches the initial bundle) and filters locally, so offline and default users can search "Siam Paragon" or "BKK airport" without a Google request. Google Places remains the opt-in fallback for queries the index does not cover, shown as a separate "More places from Google" group. Both datasets are generated by scripts from OpenStreetMap (ODbL) and committed, so lookups cost nothing at runtime.
+Stations carry optional `exits` and `landmark`; `components/StationFacts.tsx` renders them when present on the map card, the v2 sheet and the station page. Both fields come from one cached Overpass query in `scripts/fetch-station-details.ts` (entrances within 300 m of the station, ODbL), so a station whose entrances OpenStreetMap has not mapped shows no exits row at all — roughly half the network today. That gap is a missing source, not a missing feature: exit numbers are never invented, and re-running the script is what fills them in. `data/places.json` is a bundled index of well-known places mapped to their nearest station; it is loaded as its own chunk on the first non-empty search query (so its ~100 KB never reaches the initial bundle) and filters locally, so offline and default users can search "Siam Paragon" or "BKK airport" without a Google request. Google Places remains the opt-in fallback for queries the index does not cover, shown as a separate "More places from Google" group. Both datasets are generated by scripts from OpenStreetMap (ODbL) and committed, so lookups cost nothing at runtime.
 
 ## Fares (`lib/fares.ts`, `lib/use-fares.ts`, `data/fares.json`)
 
@@ -266,7 +273,7 @@ The map is a canvas, so crawlers see little on `/` by itself. Search visibility 
 Answers an agent-readiness scan (isitagentready.com) with files that cost nothing per request:
 
 - **Content signals** - `app/robots.ts` writes `Content-Signal: search=yes, ai-input=yes, ai-train=no` (`CONTENT_SIGNAL` in `lib/seo.ts`) into every `User-Agent` group, because a crawler that matches a named group ignores the `*` one. It states what content may be used for; access is still the `Allow` lines. Change the policy in that one constant. Leave Cloudflare's *AI Crawl Control* managed robots.txt off, or it will overwrite this file.
-- **API catalog** - `public/.well-known/api-catalog` (RFC 9727 linkset) lists the one real public API, the live arrivals document, with `service-desc` -> `public/openapi.json` (OpenAPI 3.1 of `ArrivalsDocument`) and `service-doc` -> `llms.txt`, which has a "Live arrivals data" section. `tests/discovery.test.ts` fails if the schema stops matching `lib/arrivals-document.ts`. The file has no extension, so its `application/linkset+json` type comes from `public/_headers`. This points agents at our CDN-cached file, never at the upstream (`bts-api.topmile.com`).
+- **API catalog** - `public/.well-known/api-catalog` (RFC 9727 linkset) lists the one real public API, the live arrivals document, with `service-desc` -> `public/openapi.json` (OpenAPI 3.1 of `ArrivalsDocument`) and `service-doc` -> `llms.txt`, which has a "Live arrivals data" section. `tests/discovery.test.ts` fails if the schema stops matching `lib/arrivals-document.ts`. The file has no extension, so its `application/linkset+json` type comes from `public/_headers`. This points agents at our CDN-cached file, never at the upstream.
 - **Link headers** - `/` in `public/_headers` also names the catalog (`api-catalog`), the OpenAPI file (`service-desc`), `llms.txt` (`service-doc`, `describedby`) and the markdown twin (`alternate`). Only the home page; `e2e/platform.spec.ts` checks the SEO pages have none.
 - **Markdown twins** - `lib/markdown.ts` builds a plain-markdown copy of every sitemap page from the same data as the HTML (`/md/index.md`, `/md/lines/<slug>.md`, `/md/stations/<slug>.md`, `/md/routes/<slug>.md`, plus the three index pages), emitted as static files by `app/md/[...path]/route.ts` (about 440 files). `/md/*` gets `text/markdown` from `public/_headers`. Each page's metadata (`pageMeta`) advertises its twin with `<link rel="alternate" type="text/markdown">`, and `llms.txt` mentions them.
 - `scripts/check-live.mjs` checks the production effects (Content-Signal, catalog type and anchor, Link rels, a twin's type).

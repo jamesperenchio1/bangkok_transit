@@ -29,9 +29,9 @@ Preview: **[/v2](https://bangkok-transit.com/v2)** shows the next station UI —
 ```
                          ┌──────────── every 10 s (backs off when upstream is down)
                          ▼
- cron (1/min, watchdog) → ArrivalsPoller (one Durable Object) → bts-api.topmile.com
-                                    │                              (no CORS, no batch,
-                                    │ arrivals.json                 rate-limited)
+ cron (1/min, watchdog) → ArrivalsPoller (one Durable Object) → BTS's own
+                                    │                              (one call per station,
+                                    │ arrivals.json                 encrypted request)
                                     ▼
                                R2 bucket ──→ Cloudflare CDN (live.bangkok-transit.com, s-maxage=10)
                                                     │

@@ -1,37 +1,21 @@
 "use client";
 
 import { useSettingsStore } from "@/lib/settings-store";
-import { useArrivals } from "@/lib/use-arrivals";
-import {
-  arrivalClockTime,
-  minutesLabel,
-  trainEtaMinutes,
-  upcomingTrains,
-  updatedAgoLabel,
-} from "@/lib/format-eta";
-import type { ArrivalPlatform } from "@/lib/bts";
+import { useArrivals, useStationSchedule } from "@/lib/use-arrivals";
+import { arrivalView, type ArrivalsView, type ViewPlatform } from "@/lib/arrivals-view";
+import { directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
+// The published timetable, used when there is no live reading to describe.
+import { headwayLabel, scheduleNow } from "@/lib/bts-schedule";
 import type { Station } from "@/data/stations";
-import { useT, type Lang } from "@/lib/i18n";
-
-function directionLabel(direction: string, lang: Lang): string {
-  // Upstream joins both languages: "เคหะฯ  | Kheha" - keep the half matching
-  // the UI language.
-  const parts = direction.split("|");
-  if (parts.length < 2) return direction.trim();
-  return (lang === "th" ? parts[0] : parts[parts.length - 1]).trim();
-}
-
-type UpcomingTrain = { train: ArrivalPlatform["trains"][number]; left: number | null };
+import { useT } from "@/lib/i18n";
 
 function PlatformTimes({
   platform,
-  trains,
-  timestamp,
+  mixedCarriedFrom,
   now,
 }: {
-  platform: ArrivalPlatform;
-  trains: UpcomingTrain[];
-  timestamp: string;
+  platform: ViewPlatform;
+  mixedCarriedFrom: boolean;
   now: number;
 }) {
   const { lang, t } = useT();
@@ -40,30 +24,27 @@ function PlatformTimes({
       <p className="truncate text-xs font-medium text-neutral-600 dark:text-neutral-300">
         → {directionLabel(platform.direction, lang)}
       </p>
-      {platform.carried_from ? (
-        // These trains come from an older reading than the rest of the card:
-        // still the best we know, so shown - with how old they really are.
+      {mixedCarriedFrom && platform.carriedFrom ? (
+        // Directions this old differ from each other: say so per direction.
+        // When they share one age it is shown once, under the grid.
         <p className="text-[11px] leading-tight text-amber-800 dark:text-amber-300">
-          {t.asOf(updatedAgoLabel(platform.carried_from, now, t))}
+          {t.asOf(updatedAgoLabel(platform.carriedFrom, now, t))}
         </p>
       ) : null}
       <ul className="mt-0.5 flex flex-col">
-        {trains.map(({ train, left }, i) => {
-          const clockTime = arrivalClockTime(timestamp, trainEtaMinutes(train), lang);
-          const soon = left !== null && left <= 1;
+        {platform.trains.map((train) => {
+          const soon = train.left !== null && train.left <= 1;
           return (
-            <li key={`${train.train_no}-${i}`} className="flex items-baseline gap-1.5 leading-snug">
+            <li key={train.key} className="flex items-baseline gap-1.5 leading-snug">
               <span
                 className={`text-sm font-semibold tabular-nums ${
                   soon ? "text-green-700 dark:text-green-400" : "text-neutral-900 dark:text-white"
                 }`}
               >
-                {minutesLabel(left, t)}
+                {minutesLabel(train.left, t)}
               </span>
-              {clockTime ? (
-                <span className="text-xs tabular-nums text-neutral-600 dark:text-neutral-300">
-                  {clockTime}
-                </span>
+              {train.clock ? (
+                <span className="text-xs tabular-nums text-neutral-600 dark:text-neutral-300">{train.clock}</span>
               ) : null}
             </li>
           );
@@ -74,16 +55,23 @@ function PlatformTimes({
 }
 
 /**
- * Live arrivals for the station card: up to three trains per direction, the
- * two directions side by side so the card stays short. Minutes count down
- * against the live clock between polls; if updates stall, the last-known
- * data stays up with its age flagged. Renders from the shared store, so
- * there is never a spinner or a late pop-in.
+ * Live arrivals for the station card. Everything that decides *what* to say
+ * lives in lib/arrivals-view (shared with the station page); this file only
+ * decides how it looks. Renders from the shared store, so there is never a
+ * spinner or a late pop-in.
  */
 export function StationEta({ station }: { station: Station }) {
   const { data, live, settled, now, upstreamDown, offline } = useArrivals(station.hasLiveArrivals ? station.code : null);
-  const { t } = useT();
+  const { lang, t } = useT();
   const { showLiveTimes, upcomingCount: count } = useSettingsStore((s) => s.settings);
+  const schedule = useStationSchedule(station.hasLiveArrivals ? station.code : null);
+  const scheduled = (() => {
+    const service = scheduleNow(schedule, now);
+    if (!service) return null;
+    return service.kind === "service"
+      ? t.scheduledEvery(headwayLabel(service.every))
+      : t.scheduledHours(service.first, service.last);
+  })();
 
   if (!showLiveTimes) return null;
   if (!station.hasLiveArrivals) {
@@ -94,69 +82,136 @@ export function StationEta({ station }: { station: Station }) {
     // enough to show for this station at all (cold start still filling in,
     // or upstream/device offline for longer than MAX_SHOW_AGE_MS).
     return (
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
-      </p>
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
+        </p>
+        {scheduled ? (
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{scheduled}</p>
+        ) : null}
+      </div>
     );
   }
+
+  const view = arrivalView({
+    data,
+    lines: station.lines.map((line) => line.line),
+    now,
+    lang,
+    count,
+    settled,
+    offline,
+    upstreamDown,
+    live,
+  });
 
   // Last-known data stays up (times counted down) when updates stall; this
   // line says how old it is rather than hiding it. "Last known" rather than
   // anything about reconnecting: the stall can be upstream, not this phone.
-  const updated = (
+  const updated = (at: string) => (
     <p
       className={`text-[11px] ${
         live ? "text-neutral-500 dark:text-neutral-400" : "text-amber-800 dark:text-amber-300"
       }`}
     >
-      {t.updated(updatedAgoLabel(data.timestamp, now, t))}
+      {t.updated(updatedAgoLabel(at, now, t))}
       {live ? "" : ` · ${offline ? t.offlineShort : upstreamDown ? t.sourceDownShort : t.lastKnown}`}
     </p>
   );
 
-  if (!data.service_active) {
-    // Upstream's next_service string already includes its own leading "~"
-    // (e.g. "~05:30") - strip it before adding ours, or it doubles up.
-    const nextService = data.next_service?.replace(/^~\s*/, "") ?? "?";
+  if (view.kind === "pending") {
+    return (
+      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+        {view.reason === "checking"
+          ? t.checkingTimes
+          : view.reason === "offline"
+            ? t.offlineTimes
+            : view.reason === "down"
+              ? t.sourceDown
+              : t.timesUnavailable}
+      </p>
+    );
+  }
+
+  if (view.kind === "notRunning") {
     return (
       <div className="flex flex-col gap-1">
-        <p className="text-xs text-neutral-500 dark:text-neutral-400">{t.notRunning(nextService)}</p>
-        {updated}
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">{t.notRunning(view.next)}</p>
+        {updated(view.updatedAt)}
       </div>
     );
   }
 
-  const platforms = (data.platforms ?? [])
-    .map((platform) => ({ platform, trains: upcomingTrains(platform.trains, data.timestamp, now).slice(0, count) }))
-    .filter(({ trains }) => trains.length > 0);
+  if (view.kind === "outsideService") {
+    // The upstream keeps reporting "active" overnight and returns the next
+    // service day's first trains with 90+ minute ETAs; the timetable is the
+    // honest answer there. Each direction still names its first train, so the
+    // message and the times beside it can't contradict each other.
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          {view.status === "ended" ? t.serviceEnded(view.first) : t.serviceNotStarted(view.first)}
+        </p>
+        {view.directions.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3">
+            {view.directions.map((direction) => (
+              <div key={direction.platform} className="min-w-0">
+                <p className="truncate text-xs font-medium text-neutral-600 dark:text-neutral-300">
+                  → {directionLabel(direction.direction, lang)}
+                </p>
+                {direction.firstClock ? (
+                  <p className="text-xs tabular-nums text-neutral-700 dark:text-neutral-200">
+                    {t.firstTrain} {direction.firstClock}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {updated(view.updatedAt)}
+      </div>
+    );
+  }
 
-  if (platforms.length === 0) {
+  if (view.kind === "noArrivals") {
     // Every listed train has already left by the countdown (or none were
     // listed): nothing useful to show until the next update lands.
     return (
       <div className="flex flex-col gap-1">
         <p className="text-xs text-neutral-500 dark:text-neutral-400">
-          {live ? t.noArrivals : t.waitingTimes}
+          {view.live ? t.noArrivals : t.waitingTimes}
         </p>
-        {updated}
+        {scheduled ? (
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{scheduled}</p>
+        ) : null}
+        {updated(view.updatedAt)}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-1">
+      {view.carriedFrom ? (
+        // These trains come from an older reading than the rest of the card:
+        // still the best we know, so shown - with how old they really are.
+        <p className="text-[11px] leading-tight text-amber-800 dark:text-amber-300">
+          {t.asOf(updatedAgoLabel(view.carriedFrom, now, t))}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-3">
-        {platforms.map(({ platform, trains }) => (
+        {view.platforms.map((platform) => (
           <PlatformTimes
             key={platform.platform}
             platform={platform}
-            trains={trains}
-            timestamp={data.timestamp}
+            mixedCarriedFrom={view.mixedCarriedFrom}
             now={now}
           />
         ))}
       </div>
-      {updated}
+      {updated(view.updatedAt)}
     </div>
   );
 }
+
+/** Re-exported for callers that only need the shape (keeps the view model single-sourced). */
+export type { ArrivalsView };
