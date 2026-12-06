@@ -6,7 +6,8 @@ import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
 import { GooglePlaceMap } from "@/components/GooglePlaceMap";
-import { lineName, readableTextColor } from "@/lib/line-colors";
+import { readableTextColor } from "@/lib/line-colors";
+import { LineChips } from "@/components/LineChips";
 import { stationName, useT } from "@/lib/i18n";
 import { stationLineColor } from "@/lib/map-data";
 import { distanceLabel } from "@/lib/nearest-station";
@@ -57,21 +58,7 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         </span>
         <CardStationName station={station} />
       </div>
-      {station.lines.length > 1 ? (
-        // An interchange only shows its first line in the code chip; name the
-        // rest too, or Siam and its neighbours look like different systems.
-        <div className="flex flex-wrap gap-1">
-          {station.lines.map((line) => (
-            <span
-              key={line.line}
-              className="rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-tight"
-              style={{ backgroundColor: line.color, color: readableTextColor(line.color) }}
-            >
-              {lineName(line.line, lang)}
-            </span>
-          ))}
-        </div>
-      ) : null}
+      {station.lines.length > 1 ? <LineChips lines={station.lines} lang={lang} /> : null}
       <StationFacts
         exits={station.exits}
         landmark={station.landmark}

@@ -7,7 +7,8 @@ import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
-import { lineName, readableTextColor } from "@/lib/line-colors";
+import { LineChips } from "@/components/LineChips";
+import { readableTextColor } from "@/lib/line-colors";
 import { stationLineColor } from "@/lib/map-data";
 import { stationName, useT } from "@/lib/i18n";
 import { useBackLayer } from "@/lib/use-back-layer";
@@ -190,17 +191,7 @@ export function StationSheet({
               <X size={18} aria-hidden="true" />
             </button>
           </div>
-          <div className="flex flex-wrap gap-1 px-4 pb-3">
-            {station.lines.map((l) => (
-              <span
-                key={l.line}
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                style={{ backgroundColor: l.color, color: readableTextColor(l.color) }}
-              >
-                {lineName(l.line, lang)}
-              </span>
-            ))}
-          </div>
+          <LineChips lines={station.lines} lang={lang} className="px-4 pb-3" />
         </div>
 
         {/* Content scrolls inside the sheet; overscroll containment keeps a
