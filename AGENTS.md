@@ -130,6 +130,13 @@ Light Red (RW) are separate lines that share Krung Thep Aphiwat.
   `[lat, lon]`. Convert at GeoJSON build time.
 - Upstream `timestamp`s are UTC without a `Z`; always parse via `ageMs`/
   `parseUtc`.
+- `lib/i18n.ts` is a client module (`"use client"`). Server components take
+  strings from `lib/i18n-strings.ts`, the hook-free table it re-exports; import
+  the former into a page and the prerender fails with an undefined object.
+- Station live times are decided once in `lib/arrivals-view.ts` and drawn by
+  `StationEta` (card, sheet) and `StationArrivals` (station page); station
+  facts go through `components/StationFacts.tsx`. Change the model or the
+  component, never one surface, or the three drift apart again.
 - The poller's entry module (`cloudflare/poller/src/index.ts`) may export
   only the Durable Object class and the default handler - workerd rejects
   the Worker if any other named export isn't a class/handler. `npm run

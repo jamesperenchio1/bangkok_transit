@@ -60,6 +60,7 @@ Poller logs (`console.warn("upstream failures")`, state transitions) are in the 
 | --- | --- | --- |
 | "Down at the source" in the app | `curl` the upstream directly | Nothing to do on our side; the poller recovers by itself on the first successful probe. |
 | Times old everywhere, `status` ok, `poll.at` old during the day | Logs for errors; does the alarm exist? | The cron watchdog should re-arm within a minute. Redeploying the poller also restarts it. |
+| `· last known` on every card at night (01:15–04:45 Bangkok) | `poll.quiet` / `poll.everyMs` in `arrivals.json` | Normal: the poller polls every five minutes overnight and the client widens its freshness window to match. It is a fault only when `poll.at` is older than `everyMs` plus a couple of minutes. |
 | No live times at all, console shows a CORS error | `check-live` (ACAO header count, exposed headers) | Remove any CORS policy from the R2 bucket; check the Transform Rule. |
 | `check-live`: not edge-cached | `cf-cache-status` on `live.` | Restore the Cache Rule. |
 | A deploy broke the site | Workers → `bangkok-transit` → Deployments | Roll back to the previous version there, then fix forward. |

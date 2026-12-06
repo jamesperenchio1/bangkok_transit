@@ -5,6 +5,8 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { shownCode, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
+import { StationFacts } from "@/components/StationFacts";
+import { ReportIssue } from "@/components/ReportIssue";
 import { lineName, readableTextColor } from "@/lib/line-colors";
 import { stationLineColor } from "@/lib/map-data";
 import { stationName, useT } from "@/lib/i18n";
@@ -204,20 +206,12 @@ export function StationSheet({
         {/* Content scrolls inside the sheet; overscroll containment keeps a
             swipe at the end of the list from panning the map underneath. */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {(station.landmark || (station.exits && station.exits.length > 0)) && (
-            <div className="mb-2 flex flex-col gap-0.5 text-xs text-neutral-600 dark:text-neutral-400">
-              {station.landmark && (
-                <p>
-                  <span className="font-medium">{t.landmarkNear}:</span> {station.landmark}
-                </p>
-              )}
-              {station.exits && station.exits.length > 0 && (
-                <p>
-                  <span className="font-medium">{t.exits}:</span> {station.exits.join(", ")}
-                </p>
-              )}
-            </div>
-          )}
+          <StationFacts
+            exits={station.exits}
+            landmark={station.landmark}
+            labels={{ exits: t.exits, landmark: t.landmarkNear }}
+            className="mb-2"
+          />
           <StationActions
             station={station}
             startCode={startCode}
@@ -225,6 +219,14 @@ export function StationSheet({
             onSetStart={onSetStart}
             onSetDestination={onSetDestination}
           />
+          <div className="mt-3">
+            <ReportIssue
+              trigger="link"
+              initialCategory="station"
+              context={{ focusStationCode: station.code, lang }}
+              label={t.reportContextual}
+            />
+          </div>
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-neutral-200 pt-2 text-[11px] text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
             <span>v2 preview · station sheet</span>
             <Link href="/" className="font-medium underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200">

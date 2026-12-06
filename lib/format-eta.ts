@@ -7,6 +7,17 @@ export function minutesLabel(minutes: number | null | undefined, t: Strings): st
   return t.min(minutes);
 }
 
+/**
+ * Upstream joins both languages in one string ("เคหะฯ  | Kheha"); keep the
+ * half matching the UI language. Shared by the card, the station page and the
+ * route sheet so a direction is never spelled two ways.
+ */
+export function directionLabel(direction: string, lang: Lang): string {
+  const parts = direction.split("|");
+  if (parts.length < 2) return direction.trim();
+  return (lang === "th" ? parts[0] : parts[parts.length - 1]).trim();
+}
+
 const bangkokClocks: Record<Lang, Intl.DateTimeFormat> = {
   en: new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Bangkok" }),
   th: new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }),

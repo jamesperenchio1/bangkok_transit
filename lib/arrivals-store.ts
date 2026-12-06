@@ -5,7 +5,12 @@ import { create } from "zustand";
 import { ageMs, isShowable, isValidArrivals, type Arrivals } from "./bts";
 import { ARRIVALS_URL } from "./arrivals-url";
 import type { ScheduleMap } from "./bts-schedule";
-import { carryOverPlatforms, type ArrivalsDocument, type UpstreamState } from "./arrivals-document";
+import {
+  carryOverPlatforms,
+  type ArrivalsDocument,
+  type PollReport,
+  type UpstreamState,
+} from "./arrivals-document";
 
 /**
  * One shared arrivals store for the whole app, fed by the one shared
@@ -106,6 +111,12 @@ interface ArrivalsStore {
    * nothing to show for a station.
    */
   schedule: ScheduleMap;
+  /**
+   * The latest poll's report, including the poller's own cadence. Used to
+   * judge freshness: overnight the poller slows to every 5 minutes, so the
+   * same 90s rule would call every reading stale.
+   */
+  poll: PollReport | null;
   setMap: (map: ArrivalsMap) => void;
   setSchedule: (schedule: ScheduleMap) => void;
 }
@@ -214,6 +225,7 @@ export const useArrivalsStore = create<ArrivalsStore>((set) => ({
   settled: false,
   upstream: null,
   offline: false,
+  poll: null,
   setMap: (map) => set({ map }),
   schedule: {},
   setSchedule: (schedule) => set({ schedule }),
@@ -307,7 +319,7 @@ export function startArrivalsPolling() {
       if (res.ok) {
         const json = (await res.json()) as Partial<ArrivalsDocument> & { arrivals?: Record<string, unknown> };
         answered = true;
-        useArrivalsStore.setState({ upstream: json.status?.state ?? null, offline: false });
+        useArrivalsStore.setState({ upstream: json.status?.state ?? null, offline: false, poll: json.poll ?? null });
 
         const measured = serverNowFrom(res);
         if (measured !== null) {

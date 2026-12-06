@@ -25,6 +25,19 @@
 export const FRESH_FOR_MS = 90_000;
 
 /**
+ * How old a reading may be before it is "last known", given the poller's own
+ * cadence. During service that is FRESH_FOR_MS; overnight the poller
+ * deliberately polls every 5 minutes (nothing is running), so holding the
+ * same 90s rule would flag every card "last known" for most of the night.
+ * One poll interval plus a minute of slack is the honest threshold either way.
+ */
+export function freshFor(poll?: { quiet?: boolean; everyMs?: number } | null): number {
+  if (!poll?.quiet) return FRESH_FOR_MS;
+  const cadence = poll.everyMs && poll.everyMs > 0 ? poll.everyMs : 5 * 60_000;
+  return Math.min(MAX_SHOW_AGE_MS, Math.max(FRESH_FOR_MS, cadence + 60_000));
+}
+
+/**
  * Past this age an entry is dropped everywhere (server snapshot, client
  * store, render). By then every train it listed has left according to its
  * own countdown, and what remains would be stale service status - e.g. last
@@ -79,8 +92,12 @@ export function ageMs(timestampIso: string, now = Date.now()): number {
   return Number.isNaN(dataAt) ? Infinity : now - dataAt;
 }
 
-export function isFresh(timestampIso: string, now = Date.now()): boolean {
-  return ageMs(timestampIso, now) < FRESH_FOR_MS;
+export function isFresh(
+  timestampIso: string,
+  now = Date.now(),
+  poll?: { quiet?: boolean; everyMs?: number } | null,
+): boolean {
+  return ageMs(timestampIso, now) < freshFor(poll);
 }
 
 /** Recent enough to show at all (see MAX_SHOW_AGE_MS), live or not. */

@@ -13,6 +13,7 @@ import {
   batchSize,
   failureReason,
   initialHealth,
+  isQuietHours,
   nextHealth,
   nextIntervalMs,
   stalest,
@@ -246,6 +247,10 @@ export class ArrivalsPoller extends DurableObject<Env> {
       polled: codes.length,
       ok,
       failed,
+      // Tell clients how often to expect a new reading: overnight the poller
+      // slows down by design, and a client must not call that a stall.
+      everyMs: nextIntervalMs(now, this.health),
+      quiet: isQuietHours(now),
     };
     if (Object.keys(failed).length > 0) console.warn("upstream failures", report);
     // A code with a reading already in hand has had its turn, even if this

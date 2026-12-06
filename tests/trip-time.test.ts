@@ -63,10 +63,12 @@ describe("trip timing", () => {
 
   it("reports service outside the timetable at 3am and running service at noon", () => {
     const service = getService("sukhumvit")!;
-    // 03:00 is after the 00:05 last train and before the 05:15 first.
-    expect(serviceStatus("sukhumvit", NIGHT)).toBe("ended");
+    // 03:00 is after the 00:05 last train and before the 05:15 first, which is
+    // the start of today's service - "not started", not "ended" (that would be
+    // true only between the last train and midnight).
+    expect(serviceStatus("sukhumvit", NIGHT)).toBe("notStarted");
     expect(serviceStatus("sukhumvit", NOON)).toBe("running");
-    expect(tripTiming(path(), null, NIGHT).service).toBe("ended");
+    expect(tripTiming(path(), null, NIGHT).service).toBe("notStarted");
     expect(tripTiming(path(), null, NIGHT).firstTrain).toBe(service.first);
   });
 });
