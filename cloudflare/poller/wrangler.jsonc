@@ -15,7 +15,7 @@
     // The origin refuses every non-Thai network (bare 403 since 2026-12-12),
     // so upstream calls go through a relay on a home line. The key that relay
     // wants is a secret (RELAY_KEY), never in this file.
-    "UPSTREAM_BASE": "https://bts-relay.gingerbrosshop.com"
+    "UPSTREAM_BASE": "https://ubuntu-server.tailbf681c.ts.net"
   },
   // Declared so `wrangler types` puts them on Env and a missing one is noticed
   // locally instead of only in production. `wrangler secret put RELAY_KEY`

@@ -9,7 +9,7 @@ Everything that runs in production, what's configured outside the repo, and how 
 | Site (static export) | Worker `bangkok-transit`, static assets only, on `bangkok-transit.com` and `www.` (`wrangler.jsonc`) | Cloudflare Workers Builds, repo root, on push to `main` |
 | Poller | Worker `bangkok-transit-poller` with the `ArrivalsPoller` Durable Object and a `* * * * *` cron (`cloudflare/poller/wrangler.jsonc`) | Cloudflare Workers Builds, root `cloudflare/poller`, on push to `main` |
 | Live document | R2 bucket `bts-live`, object `arrivals.json`, custom domain `live.bangkok-transit.com` | Written by the poller |
-| Upstream relay | `bts-relay.gingerbrosshop.com` → one `node` service on the home server in Bangkok (`server/relay/`, systemd `bts-relay`) | Hand-installed over SSH — see `server/relay/README.md` |
+| Upstream relay | `ubuntu-server.tailbf681c.ts.net` → one `node` service on the home server in Bangkok (`server/relay/`, systemd `bts-relay`) | Hand-installed over SSH — see `server/relay/README.md` |
 
 The relay exists because the arrivals origin started answering `403` to every non-Thai address on 2026-12-12. It is a dumb forwarder: the poller still makes every call and publishes the only document, so nothing per-user runs on the home line. `cloudflare/poller/wrangler.jsonc` sets `UPSTREAM_BASE`; the shared key is the Worker secret `RELAY_KEY`, which must match `BTS_RELAY_KEY` in `/etc/bts-relay.env` on that server.
 
@@ -31,7 +31,7 @@ None of this is in code, so `scripts/check-live.mjs` checks the effects of each 
 
 8. **Cloudflare Web Analytics** (optional, free) — enable it for `bangkok-transit.com` in the dashboard. The beacon is injected at the edge and `public/_headers` already allows `static.cloudflareinsights.com` / `cloudflareinsights.com`, so no build change is needed. Cookieless: it reports page views, referrers, Core Web Vitals and installs, not identities. Use it to see which stations/routes people open and where searches fail; do not add a client-side analytics bundle.
 9. **Report intake** (optional) — deploy `cloudflare/report` (bucket `bangkok-transit-reports`, custom domain `reports.bangkok-transit.com`), add a Cloudflare Rate Limiting rule (5/min per IP on `POST /report`), then set `NEXT_PUBLIC_REPORT_URL=https://reports.bangkok-transit.com` in Workers Builds. Without the variable the report sheet only copies/emails/saves, exactly as before. See `cloudflare/report/README.md`.
-10. **Upstream relay** — Zero Trust → Networks → Tunnels → the existing (token-managed) tunnel → Public Hostname `bts-relay` / `gingerbrosshop.com` → `http://127.0.0.1:8787`. Then Workers → `bangkok-transit-poller` → Settings → Variables and Secrets → encrypted `RELAY_KEY` = the value of `BTS_RELAY_KEY` in `/etc/bts-relay.env` on the home server. **Set the secret before deploying a poller that points at the relay**, or every poll is a `401` and the site reports live times unavailable. The relay's own install and key rotation are in `server/relay/README.md`.
+10. **Upstream relay** — `ubuntu-server.tailbf681c.ts.net` is published by `sudo tailscale funnel --bg 8787` on the home server: Tailscale terminates TLS at the tailnet edge and proxies to `http://127.0.0.1:8787`, so there is no dashboard step, no inbound port and no tunnel to configure. `curl -s https://ubuntu-server.tailbf681c.ts.net/health` answers `{"ok":true}`. The worker's encrypted `RELAY_KEY` must equal `BTS_RELAY_KEY` in `/etc/bts-relay.env`. **Set the secret before deploying a poller that points at the relay**, or every poll is a `401` and the site reports live times unavailable. Install, key rotation and moving the relay are in `server/relay/README.md`.
 11. **Outage alerts** — encrypted `ALERT_URL` on `bangkok-transit-poller`: any URL that accepts a `POST` with a plain-text body, i.e. an ntfy topic (`https://ntfy.sh/<your-topic>`). The poller posts only on a change of state — the first cycle that declares an outage, the first answer after it (with how many minutes it was out), and the first cycle where the relay refuses with `401`/`403` — so a four-hour outage is one notification, not hundreds. Without the variable no alert is attempted, which is why local runs and previews are quiet.
 
 ## Is it healthy?
@@ -47,7 +47,7 @@ By hand:
 ```bash
 curl -sD - -o /dev/null -H 'Origin: https://bangkok-transit.com' https://live.bangkok-transit.com/arrivals.json
 curl -s https://live.bangkok-transit.com/arrivals.json | jq '{complete, status, poll}'
-curl -s https://bts-relay.gingerbrosshop.com/health   # {"ok":true} when the relay is up
+curl -s https://ubuntu-server.tailbf681c.ts.net/health   # {"ok":true} when the relay is up
 # 405 means the host is up; the real poll is a POST with an encrypted body (lib/bts-tta.ts).
 curl -s -o /dev/null -w '%{http_code}\n' https://www.ebm.co.th/mobapi-routemap/api/TTA/TrainTimeArrival
 ```
@@ -64,7 +64,7 @@ Poller logs (`console.warn("upstream failures")`, state transitions) are in the 
 
 | Symptom | Check | Fix |
 | --- | --- | --- |
-| "BTS live times are unavailable" in the app | `poll.lastError` / logs, then `curl -s https://bts-relay.gingerbrosshop.com/health` | `{"ok":true}` but `403` from the upstream: the origin is refusing the home line's address (or changed again) — nothing to do but wait, or move the relay. `401`: `RELAY_KEY` ≠ `/etc/bts-relay.env`. No health answer: `systemctl status bts-relay cloudflared` on the home server (see `server/relay/README.md`). The poller recovers by itself on the first successful probe. |
+| "BTS live times are unavailable" in the app | `poll.lastError` / logs, then `curl -s https://ubuntu-server.tailbf681c.ts.net/health` | `{"ok":true}` but `403` from the upstream: the origin is refusing the home line's address (or changed again) — nothing to do but wait, or move the relay. `401`: `RELAY_KEY` ≠ `/etc/bts-relay.env`. No health answer: `systemctl status bts-relay tailscaled` on the home server (see `server/relay/README.md`). The poller recovers by itself on the first successful probe. |
 | Times old everywhere, `status` ok, `poll.at` old during the day | Logs for errors; does the alarm exist? | The cron watchdog should re-arm within a minute. Redeploying the poller also restarts it. |
 | `· last known` on every card | `poll.quiet` / `poll.everyMs` in `arrivals.json` | Normal when `poll.at` is older than `everyMs` plus a minute or two: the client's freshness window is derived from the published cadence (about 3 min per station by day, five minutes overnight). It is a fault only when `poll.at` is much older than that. |
 | "Live times paused since 14:05" on a card | `poll.at` and `status` in `arrivals.json` | The feed has held the same reading for over an hour while the timetable says trains are running. That is an outage the alert should already have reported; check the relay and the upstream as in the row above. The card is deliberately not blank — it keeps the last real reading with its age until six hours pass. |

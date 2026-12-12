@@ -9,7 +9,8 @@
  * Durable Object cannot change the network it egresses from, so the cheapest
  * fix that keeps the cost model intact is one constant-cost relay on a
  * residential Thai line, reached through the same Cloudflare Tunnel that
- * already publishes *.gingerbrosshop.com. The poller still makes every single
+ * already publishes *.gingerbrosshop.com and which can also expose this port
+ * publicly with `tailscale funnel`. The poller still makes every single
  * upstream call and still publishes the one shared document; only the last hop
  * moved.
  *
