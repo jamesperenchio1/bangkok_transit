@@ -56,11 +56,21 @@ describe("arrivals", () => {
     }
   });
 
-  it("labels an older reading last-known, and drops one older than 30 minutes", () => {
+  it("labels an older reading last-known, and drops one past the pause point (an hour)", () => {
     const old = arrivalsFacts(doc({ N8: reading("N8", 5 * 60_000) }), "N8", NOW);
     expect(old.ok && old.body.lastKnown).toBe(true);
-    const gone = arrivalsFacts(doc({ N8: reading("N8", 31 * 60_000) }), "N8", NOW);
+    const gone = arrivalsFacts(doc({ N8: reading("N8", 61 * 60_000) }), "N8", NOW);
     expect(gone).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("follows the poller's published cadence for what counts as last-known", () => {
+    // A 3-minute-old reading is current when the poller refreshes each station every 3 minutes...
+    const slow = { ...doc({ N8: reading("N8", 3 * 60_000) }), poll: { everyMs: 180_000 } } as ArrivalsDocument;
+    const live = arrivalsFacts(slow, "N8", NOW);
+    expect(live.ok && live.body.lastKnown).toBe(false);
+    // ...but a cadence-less document keeps the 90 s default, so the same reading is last-known.
+    const noPoll = arrivalsFacts(doc({ N8: reading("N8", 3 * 60_000) }), "N8", NOW);
+    expect(noPoll.ok && noPoll.body.lastKnown).toBe(true);
   });
 
   it("refuses (so the caller is not charged) when there is nothing to serve", () => {

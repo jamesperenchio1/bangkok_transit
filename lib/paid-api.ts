@@ -7,7 +7,7 @@
 // money, and only to the callers who ask for them.
 import { codeAliases, shownCode, stations, stationsByCode, type Station } from "@/data/stations";
 import interchanges from "@/data/interchanges.json";
-import { isFresh, isShowable, ageMs, type Arrivals } from "@/lib/bts";
+import { PAUSED_AFTER_MS, isFresh, ageMs, type Arrivals } from "@/lib/bts";
 import type { ArrivalsDocument } from "@/lib/arrivals-document";
 import { findPath } from "@/lib/transit-graph";
 import {
@@ -43,7 +43,7 @@ export const PAID_ENDPOINTS: PaidEndpoint[] = [
     price: "$0.002",
     summary: "Live arrivals at one BTS station",
     description:
-      "Live train arrivals for one BTS Sukhumvit or Silom station (query: station=<official code or slug>, e.g. N8 or CEN). Each reading carries its timestamp and age, and says whether it is last-known; readings older than 30 minutes are not served. Not charged when there is no current reading.",
+      "Live train arrivals for one BTS Sukhumvit or Silom station (query: station=<official code or slug>, e.g. N8 or CEN). Each reading carries its timestamp and age, and says whether it is last-known; readings older than an hour are not served. Not charged when there is no current reading.",
     example: `${API_BASE}/arrivals?station=N8`,
   },
   {
@@ -199,7 +199,7 @@ export function arrivalsFacts(doc: ArrivalsDocument, station: string | undefined
     return { ok: false, status: 404, error: `${s.nameEn} has no live arrivals (only BTS Sukhumvit and Silom stations do).` };
   }
   const reading: Arrivals | undefined = doc.arrivals[s.code];
-  if (!reading || !isShowable(reading.timestamp, now)) {
+  if (!reading || ageMs(reading.timestamp, now) >= PAUSED_AFTER_MS) {
     return { ok: false, status: 404, error: `No current reading for ${s.nameEn}${doc.status?.state === "down" ? " (the live feed is down)" : ""}.` };
   }
   return {
@@ -208,9 +208,9 @@ export function arrivalsFacts(doc: ArrivalsDocument, station: string | undefined
       station: stationRef(s),
       reading,
       ageSeconds: Math.max(0, Math.round(ageMs(reading.timestamp, now) / 1000)),
-      lastKnown: !isFresh(reading.timestamp, now),
+      lastKnown: !isFresh(reading.timestamp, now, doc.poll),
       upstream: doc.status?.state ?? "unknown",
-      note: "timestamp is UTC without a trailing Z. A reading older than ~90 s is last-known; readings older than 30 minutes are not served.",
+      note: "timestamp is UTC without a trailing Z. A reading older than the poller's cadence plus a minute (poll.everyMs; about 4 minutes by day) is last-known; readings older than an hour are not served.",
     },
   };
 }
