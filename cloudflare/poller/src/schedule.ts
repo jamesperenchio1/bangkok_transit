@@ -20,11 +20,12 @@ export const DOCUMENT_KEY = "arrivals.json";
  * arrive anyway — and cost the upstream and the relay real traffic.
  */
 export const ACTIVE_INTERVAL_MS = 90_000;
-/** Overnight the only news is "Not running - next ~05:15"; check rarely. */
-export const QUIET_INTERVAL_MS = 5 * 60_000;
 /**
- * BTS runs roughly 05:15-00:30 Bangkok time; poll fast with margin either
- * side (minutes after local midnight).
+ * BTS runs roughly 05:15-00:30 Bangkok time, so between these minutes (local)
+ * the poller does not call the upstream at all: the trains are parked, and the
+ * only thing a call could say is "not running" - which the client's timetable
+ * already answers for free. The window leaves margin either side, so the last
+ * alarm before it still has trains and the first one after it does too.
  */
 export const QUIET_START_MIN = 1 * 60 + 15;
 export const QUIET_END_MIN = 4 * 60 + 45;
@@ -53,19 +54,29 @@ export function isQuietHours(now: number): boolean {
 }
 
 /**
- * Delay until the next alarm. Normal cadence, or the overnight one; while
- * the upstream is down, an exponential backoff (20s, 40s, 80s, ... capped at
- * MAX_BACKOFF_MS) so a broken upstream isn't hammered and the Durable
- * Object isn't kept awake for nothing. The backoff is its own scale, not a
- * multiple of the active cadence, which is now much slower than it.
+ * Milliseconds from `now` (inside the quiet window) until polling resumes.
+ * Exact to the second, so the first alarm of the day lands on 04:45:00 rather
+ * than drifting a few minutes later each night.
+ */
+export function msUntilQuietEnd(now: number): number {
+  const d = new Date(now);
+  const bangkokMinutes = (d.getUTCHours() * 60 + d.getUTCMinutes() + BANGKOK_UTC_OFFSET_MIN) % (24 * 60);
+  const minutes = bangkokMinutes < QUIET_END_MIN ? QUIET_END_MIN - bangkokMinutes : 24 * 60 - bangkokMinutes + QUIET_END_MIN;
+  return minutes * 60_000 - d.getUTCSeconds() * 1000 - d.getUTCMilliseconds();
+}
+
+/**
+ * Delay until the next alarm: the active cadence, the end of the quiet window
+ * (one alarm, hours away, with nothing to do in between), or - while the
+ * upstream is down - an exponential backoff (20s, 40s, 80s, ... capped at
+ * MAX_BACKOFF_MS) so a broken upstream isn't hammered and the Durable Object
+ * isn't kept awake for nothing. The backoff is its own scale, not a multiple
+ * of the active cadence, which is much slower than it.
  */
 export function nextIntervalMs(now: number, health: Health): number {
-  const base = isQuietHours(now) ? QUIET_INTERVAL_MS : ACTIVE_INTERVAL_MS;
-  if (health.failedCycles < DOWN_AFTER_CYCLES) return base;
-  const backoff = Math.min(MAX_BACKOFF_MS, BACKOFF_START_MS * 2 ** (health.failedCycles - DOWN_AFTER_CYCLES));
-  // Probes are 3 stations, so even the 20s start is lighter than a normal
-  // alarm; overnight, stay on the quiet cadence instead.
-  return Math.max(isQuietHours(now) ? QUIET_INTERVAL_MS : 0, backoff);
+  if (isQuietHours(now)) return msUntilQuietEnd(now);
+  if (health.failedCycles < DOWN_AFTER_CYCLES) return ACTIVE_INTERVAL_MS;
+  return Math.min(MAX_BACKOFF_MS, BACKOFF_START_MS * 2 ** (health.failedCycles - DOWN_AFTER_CYCLES));
 }
 
 /**

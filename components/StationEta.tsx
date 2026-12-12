@@ -2,7 +2,7 @@
 
 import { useSettingsStore } from "@/lib/settings-store";
 import { useArrivals, useStationSchedule } from "@/lib/use-arrivals";
-import { arrivalView, type ArrivalsView, type ViewPlatform } from "@/lib/arrivals-view";
+import { arrivalView, stationServicePhase, type ArrivalsView, type ViewPlatform } from "@/lib/arrivals-view";
 import { clockOf, directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
 // The published timetable, used when there is no live reading to describe.
 import { headwayLabel, scheduleNow } from "@/lib/bts-schedule";
@@ -80,11 +80,25 @@ export function StationEta({ station }: { station: Station }) {
   if (!data) {
     // Before the first response: still loading. After it: nothing recent
     // enough to show for this station at all (cold start still filling in,
-    // or upstream/device offline for longer than MAX_SHOW_AGE_MS).
+    // or the phone has been offline past the drop point). Overnight the
+    // timetable answers instead of "unavailable": the poller does not run
+    // between 01:15 and 04:45, so there is nothing to be wrong with.
+    const phase = stationServicePhase(station.lines.map((line) => line.line), now);
+    const asleep = phase.status === "running" ? null : phase.first;
     return (
       <div className="flex flex-col gap-1">
         <p className="text-xs text-neutral-500 dark:text-neutral-400">
-          {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
+          {!settled
+            ? t.checkingTimes
+            : asleep
+              ? phase.status === "ended"
+                ? t.serviceEnded(asleep)
+                : t.serviceNotStarted(asleep)
+              : offline
+                ? t.offlineTimes
+                : upstreamDown
+                  ? t.sourceDown
+                  : t.timesUnavailable}
         </p>
         {scheduled ? (
           <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{scheduled}</p>
