@@ -40,9 +40,14 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
 - **Never per-user calls to the arrivals upstream.** Live times come from the
   API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, encrypted request
   — see `lib/bts-tta.ts`). It has no batch endpoint and is not ours; only
-  `cloudflare/poller` talks to it.
+  `cloudflare/poller` talks to it, and only through the Thai relay in
+  `server/relay/` (since 2026-12-12 the origin answers `403` to every
+  non-Thai address). The base URL and key come from `lib/upstream-relay.ts`;
+  don't hard-code the origin anywhere else.
 - **Honest live data.** Old readings are shown as last-known with their age
-  (amber), dropped after 30 min, and an upstream outage is named as such.
+  (amber); past an hour the countdowns stop and the card says the feed paused,
+  and past six hours the reading is dropped. An outage is named as such — but
+  the app never says "unavailable" while it holds a real reading.
 - **The UI is considered done** — change it only to fix bugs or when asked.
 - No AI features in the app.
 
@@ -87,6 +92,11 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
   is the Hono app with the payment middleware; `worker/index.ts` is the entry.
   Prices live only in `PAID_ENDPOINTS`; `public/openapi.json` and `llms.txt`
   are tested against it. See `docs/architecture.md#paid-api-x402`.
+- `server/relay/` — the forwarder on the Thai home server that the poller calls
+  instead of the origin (`relay.mjs`, its systemd unit, a README runbook). A
+  dumb pass-through: no BTS crypto, no caching, no logging. The public
+  hostname is published by the home server's Cloudflare Tunnel, so it can only
+  be changed in the dashboard.
 - `app/(content)/`, `lib/seo.ts`, `lib/llms.ts` — static SEO pages (lines, stations, routes), sitemap/robots/llms.txt; see `docs/architecture.md#seo-and-ai-discoverability`. New pages need unique title/description via `pageMeta()`.
 - `data/` — `stations.json`, `line-sequences.json`, `interchanges.json`
   (hand-maintained; see `scripts/README.md` for how to add stations).
@@ -142,6 +152,13 @@ Light Red (RW) are separate lines that share Krung Thep Aphiwat.
   `[lat, lon]`. Convert at GeoJSON build time.
 - Upstream `timestamp`s are UTC without a `Z`; always parse via `ageMs`/
   `parseUtc`.
+- `lib/i18n.ts` is a client module (`"use client"`). Server components take
+  strings from `lib/i18n-strings.ts`, the hook-free table it re-exports; import
+  the former into a page and the prerender fails with an undefined object.
+- Station live times are decided once in `lib/arrivals-view.ts` and drawn by
+  `StationEta` (card, sheet) and `StationArrivals` (station page); station
+  facts go through `components/StationFacts.tsx`. Change the model or the
+  component, never one surface, or the three drift apart again.
 - The poller's entry module (`cloudflare/poller/src/index.ts`) may export
   only the Durable Object class and the default handler - workerd rejects
   the Worker if any other named export isn't a class/handler. `npm run
@@ -181,6 +198,16 @@ cd cloudflare/poller && npm install && npm run typecheck && npm test && npm run 
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of the above on every push/PR.
+Checks run beside the browser work rather than in front of it: one job lints,
+typechecks, runs the unit tests and audits, a second builds `out/` once, and
+three e2e shards plus the perf job download that build and set
+`E2E_PREBUILT=1` so `scripts/e2e-server.mjs` serves it instead of letting
+wrangler rebuild the export per shard. The `mobile` project runs only
+`mobile.spec.ts` - every other spec sets its own viewport where it matters -
+and the webServer port is derived from the checkout path, so two worktrees
+never share a server (a reused one from elsewhere silently tests that
+worktree's build). Don't run the whole suite on this Mac; it needs a browser
+and real tiles, and CI is cheaper.
 Deploys are Cloudflare Workers Builds on push to `main` (site from the repo
 root, poller from `cloudflare/poller`). `live-check.yml` checks production
 every 30 minutes.

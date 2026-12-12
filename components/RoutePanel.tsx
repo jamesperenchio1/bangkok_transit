@@ -408,6 +408,14 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                         : t.serviceNotStarted(clockLabel(timing.firstTrain, lang))}
                     </p>
                   )}
+                  {state.path && timing?.lastTrainRisk && timing.lastTrain && (
+                    <p
+                      role="status"
+                      className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] leading-snug text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                    >
+                      {t.lastTrainRisk(clockLabel(timing.lastTrain, lang))}
+                    </p>
+                  )}
                 </div>
                 {state && (
                   <button

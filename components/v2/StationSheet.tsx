@@ -3,9 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
-import { shownCode, type Station } from "@/data/stations";
+import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
-import { lineName, readableTextColor } from "@/lib/line-colors";
+import { StationFacts } from "@/components/StationFacts";
+import { ReportIssue } from "@/components/ReportIssue";
+import { LineChips } from "@/components/LineChips";
+import { readableTextColor } from "@/lib/line-colors";
 import { stationLineColor } from "@/lib/map-data";
 import { stationName, useT } from "@/lib/i18n";
 import { useBackLayer } from "@/lib/use-back-layer";
@@ -188,36 +191,18 @@ export function StationSheet({
               <X size={18} aria-hidden="true" />
             </button>
           </div>
-          <div className="flex flex-wrap gap-1 px-4 pb-3">
-            {station.lines.map((l) => (
-              <span
-                key={l.line}
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                style={{ backgroundColor: l.color, color: readableTextColor(l.color) }}
-              >
-                {lineName(l.line, lang)}
-              </span>
-            ))}
-          </div>
+          <LineChips lines={station.lines} lang={lang} className="px-4 pb-3" />
         </div>
 
         {/* Content scrolls inside the sheet; overscroll containment keeps a
             swipe at the end of the list from panning the map underneath. */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {(station.landmark || (station.exits && station.exits.length > 0)) && (
-            <div className="mb-2 flex flex-col gap-0.5 text-xs text-neutral-600 dark:text-neutral-400">
-              {station.landmark && (
-                <p>
-                  <span className="font-medium">{t.landmarkNear}:</span> {station.landmark}
-                </p>
-              )}
-              {station.exits && station.exits.length > 0 && (
-                <p>
-                  <span className="font-medium">{t.exits}:</span> {station.exits.join(", ")}
-                </p>
-              )}
-            </div>
-          )}
+          <StationFacts
+            exits={station.exits}
+            landmark={station.landmark}
+            labels={{ exits: t.exits, landmark: t.landmarkNear }}
+            className="mb-2"
+          />
           <StationActions
             station={station}
             startCode={startCode}
@@ -225,6 +210,20 @@ export function StationSheet({
             onSetStart={onSetStart}
             onSetDestination={onSetDestination}
           />
+          <Link
+            href={stationPath(station)}
+            className="mt-2 inline-block text-[11px] font-medium text-green-800 underline underline-offset-2 dark:text-green-400"
+          >
+            {t.stationPage}
+          </Link>
+          <div className="mt-3">
+            <ReportIssue
+              trigger="link"
+              initialCategory="station"
+              context={{ focusStationCode: station.code, lang }}
+              label={t.reportContextual}
+            />
+          </div>
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-neutral-200 pt-2 text-[11px] text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
             <span>v2 preview · station sheet</span>
             <Link href="/" className="font-medium underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200">

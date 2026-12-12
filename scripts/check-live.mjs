@@ -152,7 +152,7 @@ if (live) {
     if (status) {
       note(`upstream: ${status.state} since ${status.since}${status.lastSuccessAt ? `, last success ${status.lastSuccessAt}` : ""}`);
       const open = status.incidents?.find((i) => i.end === null);
-      if (status.state === "down") fail(`upstream API is down (since ${open?.start ?? status.since}) - the site shows "down at the source"`);
+      if (status.state === "down") fail(`upstream API is down (since ${open?.start ?? status.since}) - the site shows "live times are unavailable"`);
     }
     if (doc.poll) note(`last poll: ${doc.poll.ok}/${doc.poll.polled} ok at ${doc.poll.at}`);
     if (inServiceHours(now) && newestAge > MAX_STALE_MS && status?.state !== "down") {

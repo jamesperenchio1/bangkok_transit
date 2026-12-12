@@ -130,6 +130,6 @@ test.describe("live data outage", () => {
     await serveArrivals(page, downDocument);
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/down at the source/)).toBeVisible();
+    await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
   });
 });

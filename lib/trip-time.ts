@@ -1,6 +1,6 @@
 import type { Arrivals } from "./bts";
 import { upcomingTrains } from "./format-eta";
-import { getService, scheduledWaitMinutes, serviceStatus, type ServiceStatus } from "./service-hours";
+import { getService, minutesUntilLast, scheduledWaitMinutes, serviceStatus, type ServiceStatus } from "./service-hours";
 import type { PathResult } from "./transit-graph";
 
 /**
@@ -18,6 +18,15 @@ export interface TripTiming {
   waitLive: boolean;
   service: ServiceStatus | null;
   firstTrain: string | null;
+  /** Clock time of the last train on the line the rider boards first. */
+  lastTrain: string | null;
+  /**
+   * True when the wait for the first train would put the rider at the station
+   * after that line's last departure: the sheet can plan the trip, but no
+   * train will come. Only set while the line is running (outside service the
+   * not-started/ended message already explains why).
+   */
+  lastTrainRisk: boolean;
 }
 
 /** The first ride leg is the one whose wait matters: changes already carry the router's change penalty. */
@@ -37,7 +46,15 @@ export function tripTiming(
 ): TripTiming {
   const leg = firstRideLeg(path);
   if (!leg || !leg.line) {
-    return { minutes: path.minutes, waitMinutes: null, waitLive: false, service: null, firstTrain: null };
+    return {
+      minutes: path.minutes,
+      waitMinutes: null,
+      waitLive: false,
+      service: null,
+      firstTrain: null,
+      lastTrain: null,
+      lastTrainRisk: false,
+    };
   }
 
   const service = serviceStatus(leg.line, now);
@@ -57,11 +74,19 @@ export function tripTiming(
 
   if (waitMinutes === null && service === "running") waitMinutes = scheduledWaitMinutes(leg.line, now);
 
+  const timetable = getService(leg.line);
+  // The rider reaches the platform after `waitMinutes`; if that is past the
+  // last departure from the terminus, the plan cannot be ridden.
+  const untilLast = minutesUntilLast(leg.line, now);
+  const lastTrainRisk = service === "running" && untilLast !== null && untilLast < (waitMinutes ?? 0);
+
   return {
     minutes: path.minutes + (waitMinutes ?? 0),
     waitMinutes,
     waitLive,
     service,
-    firstTrain: getService(leg.line)?.first ?? null,
+    firstTrain: timetable?.first ?? null,
+    lastTrain: timetable?.last ?? null,
+    lastTrainRisk,
   };
 }

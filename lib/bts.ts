@@ -25,12 +25,42 @@
 export const FRESH_FOR_MS = 90_000;
 
 /**
- * Past this age an entry is dropped everywhere (server snapshot, client
- * store, render). By then every train it listed has left according to its
- * own countdown, and what remains would be stale service status - e.g. last
- * night's "Not running" showing the next morning.
+ * Past this age the countdowns have run out and re-timing them would invent
+ * trains that are not there, so the card stops counting and says the feed
+ * paused at that time instead. Between the cadence and this, old readings
+ * still count down (they are simply marked last-known).
  */
-export const MAX_SHOW_AGE_MS = 30 * 60_000;
+export const PAUSED_AFTER_MS = 60 * 60_000;
+
+/**
+ * How old a reading may be before it is "last known", given the poller's own
+ * cadence. The poller publishes how often any one station is refreshed
+ * (`poll.everyMs`), and that is the only honest threshold: one interval plus
+ * a minute of slack. It has to follow the poller in both directions - the
+ * overnight cadence of 5 minutes (nothing is running) and the deliberately
+ * slow day cadence since the calls go through a relay. With no report at all,
+ * fall back to FRESH_FOR_MS.
+ */
+export function freshFor(poll?: { quiet?: boolean; everyMs?: number } | null): number {
+  // Until `everyMs` was published per station, overnight was the only case
+  // where the cadence differed from the alarm; keep that assumption as the
+  // fallback so an old cached document still reads correctly.
+  const assumed = poll?.quiet ? 5 * 60_000 : 0;
+  const cadence = poll?.everyMs && poll.everyMs > 0 ? poll.everyMs : assumed;
+  // Never past the point where countdowns stop and the card says "paused" -
+  // a window longer than that would call a reading live and paused at once.
+  return Math.min(PAUSED_AFTER_MS, Math.max(FRESH_FOR_MS, cadence + 60_000));
+}
+
+/**
+ * Past this age an entry is dropped everywhere (server snapshot, client
+ * store, render). Long on purpose: a reading from this morning is still the
+ * best thing we know about a station, and "we have nothing" is the one answer
+ * the app must not give while it could give something. Nothing is counted
+ * down past PAUSED_AFTER_MS (those ETAs are simply gone); the card says the
+ * feed paused, and the published timetable answers the rest.
+ */
+export const MAX_SHOW_AGE_MS = 6 * 60 * 60_000;
 
 export interface ArrivalTrain {
   train_no: string;
@@ -79,8 +109,12 @@ export function ageMs(timestampIso: string, now = Date.now()): number {
   return Number.isNaN(dataAt) ? Infinity : now - dataAt;
 }
 
-export function isFresh(timestampIso: string, now = Date.now()): boolean {
-  return ageMs(timestampIso, now) < FRESH_FOR_MS;
+export function isFresh(
+  timestampIso: string,
+  now = Date.now(),
+  poll?: { quiet?: boolean; everyMs?: number } | null,
+): boolean {
+  return ageMs(timestampIso, now) < freshFor(poll);
 }
 
 /** Recent enough to show at all (see MAX_SHOW_AGE_MS), live or not. */

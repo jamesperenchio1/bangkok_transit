@@ -1,0 +1,33 @@
+[Unit]
+Description=BTS upstream relay (Thai egress for the Bangkok Transit poller)
+Documentation=https://github.com/jamesperenchio1/bangkok_transit/blob/main/server/relay/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# BTS_RELAY_KEY lives here, root-owned 0600 - never in the repo.
+EnvironmentFile=/etc/bts-relay.env
+ExecStart=/usr/bin/node /opt/bts-relay/relay.mjs
+Restart=always
+RestartSec=5
+# A throwaway uid per start: the relay needs no files, no home, no login.
+DynamicUser=yes
+# The relay needs no filesystem, no privileges and no network beyond outbound
+# HTTPS and the loopback listener the tunnel connects to.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

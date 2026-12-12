@@ -10,11 +10,17 @@
 
 Live arrivals come from the API behind www.bts.co.th — `www.ebm.co.th/mobapi-routemap`, the official BTS website's own feed. The third-party host we used before (`bts-api.topmile.com`) began answering `403 {"error":"forbidden"}` on every data path on 2026-11-30 (its `/health` still says ok), so the poller reproduces the BTS site's own request instead — see `lib/bts-tta.ts`.
 
+On 2026-12-12 the origin itself started answering a bare `403` to every caller outside Thailand (Cloudflare's `apac` colo included) while still serving Thai lines normally — the API was never down, the network was. A Worker cannot change its egress, so the poller now calls a one-file relay on the home server in Bangkok (`server/relay/`, published over Tailscale Funnel as `ubuntu-server.tailbf681c.ts.net`) which forwards the identical request. The Durable Object is still the only caller and the only publisher; only the last hop moved, and the relay costs nothing per user.
+
 - **Encrypted request** — the JSON body is AES-256-GCM and the key+IV travel RSA-encrypted (PKCS#1 v1.5) in an `Authkey` header. Workers' WebCrypto has no PKCS#1 v1.5, so that block is padded and exponentiated by hand with `BigInt`; AES-GCM uses `crypto.subtle`.
 - **One request per station** — no batch endpoint (60 BTS Sukhumvit/Silom codes).
 - **Coverage is BTS Sukhumvit + Silom** — the other lines have no live feed; a code outside coverage returns `IsSuccess: false`.
 - **Quirks** — departed trains still appear with a negative ETA and `time_come: "--"` (dropped on the way in); ETAs are fractional minutes (`time_come_double`); an empty platform list means "nothing coming", not "not running".
 - **No SLA** — it is someone else's private API. If the key rotates, every call fails with `ErrCode != 0` and the poller publishes `status.state = "down"` rather than invented times.
+
+### When the feed has nothing to say
+
+Between trains, before the first one, or while the feed is down, a card would be blank. BTS also publishes its timetable on the same host (`lib/bts-schedule.ts`): service frequency per band and the first/last train per station, as two plain POSTs per station. The poller fetches eight stations per alarm (a day's worth of TTL, one retry an hour after a failure) and publishes the result as `schedule` in the shared document; the station card shows `Scheduled every 6.5 min` inside a service band and `First train 05:27 · last 00:04` outside one. It is a published timetable, never a guessed departure — so a dead realtime feed still answers honestly instead of silently.
 
 So the browser can't talk to it, and nothing per-user may talk to it either: per-user polling would multiply upstream load (and our bill) by the number of riders, and hammer a private API we don't own.
 
@@ -24,9 +30,10 @@ So the browser can't talk to it, and nothing per-user may talk to it either: per
 cron * * * * *  ──► Worker.scheduled() ──► ArrivalsPoller.ensureRunning()   (watchdog)
                                                 │ re-arms the alarm if none is set
                                                 ▼
-                     ArrivalsPoller.alarm()  ── every 10 s (5 min overnight; backoff when down)
+                     ArrivalsPoller.alarm()  ── every 90 s (5 min overnight; backoff when down)
                        1. pick the 31 stalest of 60 stations (3 while the upstream is down)
                        2. fetch them, 6 at a time, within a 9.5 s budget; stop at the first 429
+                          └─► relay on a Thai line ──► www.ebm.co.th   (the origin 403s non-Thai IPs)
                        3. merge with previous readings (failures keep their last reading)
                        4. update upstream health (ok / degraded / down + outage history)
                        5. write arrivals.json to R2 — unless nothing a client reads changed
@@ -46,15 +53,15 @@ The site (`bangkok-transit.com`) is a static Next.js export served as Workers st
 ### Why a Durable Object
 
 - **Exactly one poller worldwide, by construction.** `idFromName("bts")` always addresses the same object, so there's no lock or leader election to get wrong.
-- **10-second cadence.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself every 10 seconds. The cron stays only as a watchdog.
+- **A cadence set by the cyclists, not the feed.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself. Since the upstream moved behind the relay the poller takes half the network every 90 s, so each station refreshes about every 3 minutes — still quicker than the 3–5 min headway it is reporting, and roughly a tenth of the calls the old 10-second loop made.
 - **State without a database.** Readings live in memory and in the published R2 file (reloaded after an eviction); upstream health lives in the object's own storage, so an eviction doesn't reset the backoff or lose the outage history.
-- **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 31 stalest stations — normally the other half from last time, so every station refreshes about every 20 seconds. A station that failed is stalest next time and retried first.
+- **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 31 stalest stations — normally the other half from last time, so every station refreshes about every 3 minutes. A station that failed is stalest next time and retried first.
 
 ### Why one file on a CDN, not an API
 
 Every user wants the same data. Publishing it once and letting the CDN serve it means the backend does the same work for one visitor or a million. `max-age=0` makes browsers come back to the edge each poll; `s-maxage` lets the edge hold one copy for everyone. `fetch(..., { cache: "no-store" })` only bypasses the browser's own cache — the edge still answers.
 
-Polling a cached file beats WebSockets/SSE here: the data changes every ~20 s, the client counts down between updates anyway, and a cached GET costs nothing while a held connection would.
+Polling a cached file beats WebSockets/SSE here: the data changes every few minutes, the client counts down between updates anyway, and a cached GET costs nothing while a held connection would.
 
 ### CORS and the server clock
 
@@ -93,8 +100,11 @@ Android's back button and the iOS edge swipe fire `popstate`; a static export ha
 - One store and one polling loop for the whole app; opening a station never makes a request. The loop starts once the map has painted (see *Load order*), so the first poll no longer competes with the map's own download.
 - Seeded from `localStorage` (validated — a stored entry may predate a schema change) so times show before the first response.
 - Polling is adaptive to the link and the data: every 15 s normally, 30 s on 3G, 60 s on 2G/slow-2G or with Data Saver on (the Network Information API, where the browser has it), and 2 s while the shared document is still filling after a cold start (bounded, never reset, so one silent station can't keep every tab fast-polling). It re-arms at the new cadence when the connection changes, without sending an extra request. Five quick retries follow the rider returning to the tab or reconnecting. It stops in hidden tabs and with *Pause live updates*; polls immediately on return, on `online`, and on back/forward-cache restore; a watchdog restarts a dead chain. A failure never speeds it up.
-- Merges by newest reading per station, so a partial or empty response never wipes what's on screen.
-- Readings older than 90 s are shown as *last known* (amber, with their age); older than 30 min they're dropped everywhere — server, store and render. If the poller reports the upstream down, the card says so.
+- Merges by newest reading per station, so a partial or empty response never wipes what's on screen. When a newer reading stops listing a direction, its older trains are kept, re-timed, and stamped `carried_from` so the card can say how old they really are.
+- What the live-times block says is decided once, in `lib/arrivals-view.ts`, and drawn twice: `components/StationEta.tsx` (map card, v2 sheet) and `components/StationArrivals.tsx` (station page). Outside the timetable — or when the next live train is more than 20 minutes out — it returns *service has not started / has ended* with the first train per direction, instead of counting down tomorrow's first trains at 3am.
+- Station facts are one component too: `components/StationFacts.tsx` draws the landmark and exits for the map card, the v2 sheet and the station page, so the same station reads the same everywhere. Runs of bare exits collapse to `1–4`.
+- Readings older than the freshness window are shown as *last known* (amber, with their age) and keep counting down; past an hour (`PAUSED_AFTER_MS`) the countdowns are spent, so the card says *live times paused since HH:MM* and lets the published timetable answer, and past six hours the reading is dropped everywhere — server, store and render. The app must never say "unavailable" while it still holds a real reading, so a feed that stops for a morning shows a paused card, not a blank one. If the poller reports the upstream down, the card says so.
+- The window follows the poller's own cadence rather than a fixed 90 s. The published document carries `poll.everyMs` and `poll.quiet`: the poller deliberately refreshes each station every few minutes (five overnight), so the window is `everyMs + 60 s`, never past the one-hour pause point. Without that, every card and every station page claimed *last known* between polls while nothing was wrong.
 - The service worker never caches `arrivals.json` (`NetworkOnly`): a cached copy's old `Date` header would wind the client's clock back and make stale times look live.
 
 ## Offline (`app/sw.ts`, `lib/offline-warm.ts`)
@@ -150,11 +160,15 @@ The map draws BTS Sukhumvit and Silom trains moving along the track. The feed ha
 
 `findPath` returns in-system minutes only; its total deliberately excludes the wait for the first train. `tripTiming(path, arrivals, now)` adds that wait once, from the live next arrival in the boarding direction when the station has fresh BTS data, otherwise half the line's headway at this hour. Both the header and the route sheet use this one helper, so the two numbers cannot disagree.
 
-`data/service-hours.json` holds each line's first/last departure and typical peak/off-peak/late headways in Bangkok wall-clock time. `serviceStatus` treats a window that crosses midnight (05:15–00:05) as two intervals; outside it the route sheet warns that service has ended and names the first train. The file is a curated fallback until `scripts/build-service-hours.ts` measures the same numbers from the Namtang GTFS feed.
+`tripTiming` also answers "will I make the last train?": `minutesUntilLast(line, now)` counts to that line's last departure across midnight, and when the wait is longer than the time left `lastTrainRisk` is set. The route sheet then says the last train leaves around HH:MM instead of implying the trip is fine - a 23:58 route that boards after the 00:05 departure is a lie the minutes alone cannot catch. While service is running the upstream `near_end_of_service` flag adds "Last trains soon - around HH:MM" to the station card, v2 sheet and station page, using the earliest last train of the station's lines.
+
+`data/service-hours.json` holds each line's first/last departure and typical peak/off-peak/late headways in Bangkok wall-clock time. `serviceStatus` treats a window that crosses midnight (05:15–00:05) as two intervals: running from 05:15 to 00:05, and *not started* for the 00:05–05:15 gap, which is before today's first train. Outside the timetable the route sheet says so and names the first train, and the station card, the v2 sheet and the station page use the same phase. The file is a curated fallback until `scripts/build-service-hours.ts` measures the same numbers from the Namtang GTFS feed.
 
 ## Station details and local search (`data/stations.json`, `data/places.json`, `lib/places-index.ts`)
 
-Stations carry optional `exits` and `landmark`; station pages and map cards render them when present, and nothing is invented when a source has no entrance data. `data/places.json` is a bundled index of well-known places mapped to their nearest station; it is loaded as its own chunk on the first non-empty search query (so its ~100 KB never reaches the initial bundle) and filters locally, so offline and default users can search "Siam Paragon" or "BKK airport" without a Google request. Google Places remains the opt-in fallback for queries the index does not cover, shown as a separate "More places from Google" group. Both datasets are generated by scripts from OpenStreetMap (ODbL) and committed, so lookups cost nothing at runtime.
+Stations carry optional `exits` and `landmark`; `components/StationFacts.tsx` renders them when present on the map card, the v2 sheet and the station page. Both fields come from one cached Overpass query in `scripts/fetch-station-details.ts` (entrances within 300 m of the station, ODbL), so a station whose entrances OpenStreetMap has not mapped shows no exits row at all — roughly half the network today. That gap is a missing source, not a missing feature: exit numbers are never invented. Re-running the script fills in what OSM has added; anything a person checks on the operator's own page goes in `data/station-exits.json`, an overlay keyed by station code that wins field by field, and `npm run report:gaps` prints what is still missing per line. `data/places.json` is a bundled index of well-known places mapped to their nearest station; it is loaded as its own chunk on the first non-empty search query (so its ~100 KB never reaches the initial bundle) and filters locally, so offline and default users can search "Siam Paragon" or "BKK airport" without a Google request. Google Places remains the opt-in fallback for queries the index does not cover, shown as a separate "More places from Google" group. Both datasets are generated by scripts from OpenStreetMap (ODbL) and committed, so lookups cost nothing at runtime.
+
+Live arrivals exist for the BTS lines only (Sukhumvit and Silom, 61 of 192 stations): that is the one operator whose site serves arrivals in a form a Worker can read. MRT Blue/Purple/Yellow/Pink, the Airport Rail Link and both SRT Red lines publish no public realtime endpoint (checked December 2026; Namtang offers static GTFS only), so those stations show the published timetable instead of a countdown. Adding an operator means one adapter in the poller and one entry in `lib/bts.ts`, not a second poller.
 
 ## Fares (`lib/fares.ts`, `lib/use-fares.ts`, `data/fares.json`)
 
@@ -189,17 +203,19 @@ All numbers per day unless stated; limits are Cloudflare's free plan (checked ag
 
 | Resource | Usage | Free limit | Share |
 | --- | --- | --- | --- |
-| Durable Object requests (alarms + watchdog RPC) | ≈ 7,400 alarms + 1,440 cron calls ≈ 8,900 | 100,000 | ~9% |
-| Durable Object duration (128 MB) | worst case awake all service hours ≈ 9,500 GB-s; billed only while active, so typically far less | 13,000 GB-s | ≤ 73% |
+| Durable Object requests (alarms + watchdog RPC) | ≈ 860 alarms + 1,440 cron calls ≈ 2,300 | 100,000 | ~2% |
+| Durable Object duration (128 MB) | ≈ 1,100 GB-s (860 alarms, ~1.2 s awake each; quiet hours poll every 5 min) | 13,000 GB-s | ~8% |
 | Worker requests (cron) | 1,440 | 100,000 | ~1.5% |
-| R2 Class A (writes) | ≤ 7,400/day ≈ 223k/month; identical documents are skipped | 1M / month | ≤ 22% |
+| R2 Class A (writes) | ≤ 860/day ≈ 26k/month; identical documents are skipped | 1M / month | ≤ 3% |
 | R2 Class B (reads) | edge revalidations go through one upper tier (Smart Tiered Cache, enabled): ≤ 8,640/day ≈ 260k/month | 10M / month | ~3% |
 | Static assets | every page view | unlimited, free | — |
 | Paid API Worker (`/api/*` only) | one invocation per API call, paid or 402 | 100,000 / day | scales with agent traffic, not riders; see *Paid API (x402)* |
 | CDN bandwidth / R2 egress | every client poll | free | — |
-| Upstream API | ≤ 186 calls/min, constant | (their rate limit ≈ 180/min) | — |
+| Upstream API (via the relay) | ≈ 21 calls/min while active (860 alarms × 31 stations), ~3 min per station | (their rate limit ≈ 180/min) | — |
 
-Durable Object duration is the tightest line, and the reason two details matter: timeouts are cancelled as soon as a poll finishes (an `AbortSignal.timeout()` left a 9.5 s timer pending after every poll, keeping the object busy), and the poller backs off to a 3-station probe every few minutes when the upstream is down rather than staying awake for 31 failing calls every 10 s.
+The relay moves the egress, not the load, and it is one constant-cost box: the same ~21 calls/min whether one rider or a million.
+
+Nothing here is tight any more. The 90-second cadence cut Durable Object time by roughly an order of magnitude, and the two details that used to matter still do: timeouts are cancelled as soon as a poll finishes (an `AbortSignal.timeout()` left a 9.5 s timer pending after every poll, keeping the object busy), and the poller backs off to a 3-station probe every few minutes when the upstream is down rather than staying awake for 31 failing calls on the normal cadence.
 
 ## Paid API (x402)
 
@@ -214,14 +230,15 @@ Durable Object duration is the tightest line, and the reason two details matter:
 - **Failure modes.** Facilitator down or slow (10 s per call, 12 s for the first sync): 503, nothing served, nothing charged. Live feed down: arrivals 503/404, not charged. Settlement is the facilitator's job: a timeout there is indeterminate (the facilitator may still have settled), which is inherent to x402.
 - **Safety nets.** `app/sw.ts` never caches `/api/` (a cached paid response would reach someone who didn't pay); responses are `Cache-Control: private, no-store`. `tests/x402-worker.test.ts` runs the app against a fake facilitator and checks: every paid route is 402 unpaid, a paid call settles exactly once, failed calls are not settled, a rejected or unreachable facilitator leaks no data, bad config serves nothing. `e2e/paid-api.spec.ts` boots the real Worker under `wrangler dev`.
 - **Cost.** An invocation happens for every call, including unpaid 402s. Cloudflare's free plan allows 100,000 Worker requests/day and ~10 ms CPU per request (a route search measured ~2 ms); beyond that a paid Workers plan ($5/month) is needed, which paid calls should cover. A flood of unpaid requests costs us but not the owner's income; add a Cloudflare rate-limiting rule on `/api/*` (docs/operations.md) to cap it.
-- **Terms.** The live arrivals come from the API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, read only by the poller, which reproduces the website's own client-side request encryption - see `lib/bts-tta.ts`). It is the operator's website feed, not a published, licensed API, and its terms are not known to this repo. Selling access to data derived from it may be restricted or objected to. Check before taking real money for `/api/v1/arrivals`. Check before taking real money for `/api/v1/arrivals`; removing its entry from `PAID_ENDPOINTS` (and the Worker route) drops it.
+- **Terms.** The live arrivals come from the API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, read only by the poller via the Thai relay, which reproduces the website's own client-side request encryption - see `lib/bts-tta.ts`). It is the operator's website feed, not a published, licensed API, and its terms are not known to this repo. Selling access to data derived from it may be restricted or objected to. Check before taking real money for `/api/v1/arrivals`; removing its entry from `PAID_ENDPOINTS` (and the Worker route) drops it.
 - **Going live (real money).** See docs/operations.md.
 
 ## Failure modes
 
 | What breaks | What users see | What happens |
 | --- | --- | --- |
-| Upstream 5xx / timeouts | Last-known times in amber, then "BTS live times are down at the source" | After two failed cycles: state `down`, incident opened, probe 3 stations with backoff (20 s → 5 min). First answer closes the incident. |
+| Upstream 5xx / timeouts / 403 | Last-known times in amber, then "BTS live times are unavailable" | After two failed cycles: state `down`, incident opened, probe 3 stations with backoff (20 s → 5 min). First answer closes the incident. |
+| Relay or tunnel unreachable (home line offline, DNS) | Same as an outage: last-known, then unavailable | Recorded like any upstream failure (`upstream 502` / connection error), same backoff. Recovery steps are in `server/relay/README.md`; a `401` there means the Worker's `RELAY_KEY` and the relay's key disagree. |
 | Upstream 429 | Some stations a few seconds older | The cycle stops sending at the first 429; the rest are stalest next time. |
 | Poller alarm chain stops | Times age into "last known" | The cron watchdog re-arms it within a minute. |
 | Durable Object evicted | Nothing | Readings reload from R2, health from storage; a code that already has a reading counts as tried, so the document stays "complete" (no fast-polling burst). |

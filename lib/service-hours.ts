@@ -37,7 +37,8 @@ export function bangkokMinutes(now: number | Date = Date.now()): number {
   return (utcMinutes + 7 * 60) % (24 * 60);
 }
 
-function parseClock(value: string): number | null {
+/** "05:15" as minutes since midnight, or null when it is not a wall clock. */
+export function clockMinutes(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
   if (!match) return null;
   const hours = Number(match[1]);
@@ -54,14 +55,35 @@ function parseClock(value: string): number | null {
 export function serviceStatus(line: LineKey | null | undefined, now: number | Date = Date.now()): ServiceStatus | null {
   const service = getService(line);
   if (!service) return null;
-  const first = parseClock(service.first);
-  const last = parseClock(service.last);
+  const first = clockMinutes(service.first);
+  const last = clockMinutes(service.last);
   if (first === null || last === null) return null;
   const minutes = bangkokMinutes(now);
   if (first <= last) {
     return minutes >= first && minutes <= last ? "running" : minutes < first ? "notStarted" : "ended";
   }
-  return minutes >= first || minutes <= last ? "running" : "ended";
+  // Crossing midnight the gap (00:05–05:15) is *before today's first train*,
+  // so it is "not started", not "ended": a rider at 01:00 is waiting for the
+  // 05:15 departure, and the message must name the train they can catch.
+  return minutes >= first || minutes <= last ? "running" : "notStarted";
+}
+
+/**
+ * Minutes until the line's last departure from its terminus, negative once it
+ * has gone. Measured inside the service window, so 05:15–00:05 returns 15 at
+ * 23:50 rather than -1430. The route sheet uses this to say whether the trip
+ * it just planned is still makeable, and to warn when last trains are near.
+ */
+export function minutesUntilLast(line: LineKey | null | undefined, now: number | Date = Date.now()): number | null {
+  const service = getService(line);
+  if (!service) return null;
+  const first = clockMinutes(service.first);
+  const last = clockMinutes(service.last);
+  if (first === null || last === null) return null;
+  // A window that ends at (or crosses) midnight is a full day, not zero.
+  const window = (last - first + 1440) % 1440 || 1440;
+  const elapsed = (bangkokMinutes(now) - first + 1440) % 1440;
+  return window - elapsed;
 }
 
 /** Minutes between trains at this hour (peak, daytime, or late evening). */
@@ -84,7 +106,7 @@ export function scheduledWaitMinutes(line: LineKey | null | undefined, now: numb
 
 /** Localised "05:15" without inventing a date the timetable does not have. */
 export function clockLabel(value: string, lang: "en" | "th"): string {
-  const minutes = parseClock(value);
+  const minutes = clockMinutes(value);
   if (minutes === null) return value;
   // 2026-01-01 00:00 Bangkok = 2025-12-31T17:00Z.
   const base = Date.UTC(2025, 11, 31, 17, 0);
