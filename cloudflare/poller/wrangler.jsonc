@@ -8,9 +8,21 @@
   "workers_dev": false,
   "preview_urls": false,
   "triggers": {
-    // Watchdog only - the Durable Object's own alarm does the 10s cadence.
+    // Watchdog only - the Durable Object's own alarm does the polling.
     "crons": ["* * * * *"]
   },
+  "vars": {
+    // The origin refuses every non-Thai network (bare 403 since 2026-12-12),
+    // so upstream calls go through a relay on a home line. The key that relay
+    // wants is a secret (RELAY_KEY), never in this file.
+    "UPSTREAM_BASE": "https://bts-relay.gingerbrosshop.com"
+  },
+  // Declared so `wrangler types` puts them on Env and a missing one is noticed
+  // locally instead of only in production. `wrangler secret put RELAY_KEY`
+  // must happen before the version that needs it is deployed.
+  // ALERT_URL is an ntfy topic URL (or anything that accepts a POST body);
+  // absent, no alert is attempted, so local runs stay quiet.
+  "secrets": { "required": ["RELAY_KEY", "ALERT_URL"] },
   "durable_objects": {
     "bindings": [{ "name": "POLLER", "class_name": "ArrivalsPoller" }]
   },

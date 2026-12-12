@@ -95,7 +95,7 @@ test.describe("station card states", () => {
     await serveArrivals(page, downDocument);
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/down at the source/)).toBeVisible();
+    await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
   });
 
   test("source down but old times held: still shows them, and says the source is down", async ({ page }) => {
@@ -123,7 +123,7 @@ test.describe("station card states", () => {
     await failArrivals(page);
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/Live times unavailable right now/)).toBeVisible();
+    await expect(card.getByText(/Live times unavailable$/)).toBeVisible();
     forgiveNetworkErrors(problems); // the refused requests are the scenario
   });
 

@@ -33,9 +33,14 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
 - **Never per-user calls to the arrivals upstream.** Live times come from the
   API behind www.bts.co.th (`www.ebm.co.th/mobapi-routemap`, encrypted request
   — see `lib/bts-tta.ts`). It has no batch endpoint and is not ours; only
-  `cloudflare/poller` talks to it.
+  `cloudflare/poller` talks to it, and only through the Thai relay in
+  `server/relay/` (since 2026-12-12 the origin answers `403` to every
+  non-Thai address). The base URL and key come from `lib/upstream-relay.ts`;
+  don't hard-code the origin anywhere else.
 - **Honest live data.** Old readings are shown as last-known with their age
-  (amber), dropped after 30 min, and an upstream outage is named as such.
+  (amber); past an hour the countdowns stop and the card says the feed paused,
+  and past six hours the reading is dropped. An outage is named as such — but
+  the app never says "unavailable" while it holds a real reading.
 - **The UI is considered done** — change it only to fix bugs or when asked.
 - No AI features in the app.
 
@@ -75,6 +80,11 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
 - `cloudflare/poller/` — separate Worker: `src/index.ts` (the
   `ArrivalsPoller` Durable Object + cron watchdog), `src/schedule.ts` (pure
   scheduling/health logic). Own `package.json`, tests in `test/`.
+- `server/relay/` — the forwarder on the Thai home server that the poller calls
+  instead of the origin (`relay.mjs`, its systemd unit, a README runbook). A
+  dumb pass-through: no BTS crypto, no caching, no logging. The public
+  hostname is published by the home server's Cloudflare Tunnel, so it can only
+  be changed in the dashboard.
 - `app/(content)/`, `lib/seo.ts`, `lib/llms.ts` — static SEO pages (lines, stations, routes), sitemap/robots/llms.txt; see `docs/architecture.md#seo-and-ai-discoverability`. New pages need unique title/description via `pageMeta()`.
 - `data/` — `stations.json`, `line-sequences.json`, `interchanges.json`
   (hand-maintained; see `scripts/README.md` for how to add stations).

@@ -1,4 +1,4 @@
-import type { Arrivals } from "./bts";
+import { ageMs, PAUSED_AFTER_MS, type Arrivals } from "./bts";
 import { arrivalClockTime, trainEtaMinutes, upcomingTrains } from "./format-eta";
 import { bangkokMinutes, clockLabel, clockMinutes, getService, minutesUntilLast, serviceStatus, type ServiceStatus } from "./service-hours";
 import type { Lang } from "./i18n";
@@ -68,7 +68,13 @@ export type ArrivalsView =
       updatedAt: string;
       live: boolean;
     }
-  | { kind: "noArrivals"; live: boolean; updatedAt: string };
+  | { kind: "noArrivals"; live: boolean; updatedAt: string }
+  /**
+   * The reading is too old for its countdowns to mean anything, but the feed
+   * is not "unavailable" - we know when it last spoke. Shown with the
+   * timetable underneath, so the card still answers "when is the next train".
+   */
+  | { kind: "paused"; since: string; updatedAt: string };
 
 export interface ArrivalsInput {
   data: Arrivals | null;
@@ -161,6 +167,14 @@ export function arrivalView({ data, lines, now, lang, count, settled, offline, u
     .flatMap(({ upcoming }) => upcoming.map(({ left }) => left))
     .filter((left): left is number => left !== null)
     .reduce<number | null>((min, left) => (min === null || left < min ? left : min), null);
+
+  // A reading older than an hour no longer has a train left to count down,
+  // but it still says the service is running: report the feed as paused at
+  // the time it last spoke rather than as "no trains right now". Overnight
+  // the timetable branch below answers first (the service really has ended).
+  if (phase.status === "running" && ageMs(data.timestamp, now) >= PAUSED_AFTER_MS) {
+    return { kind: "paused", since: data.timestamp, updatedAt: data.timestamp };
+  }
 
   // A live train due within the horizon beats the timetable (services do run
   // late, and the timetable is a daily summary, not a guarantee). Beyond it,

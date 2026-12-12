@@ -12,8 +12,7 @@
  * result rides in the shared arrivals document under `schedule`.
  */
 import { deadlineAfter } from "./bts";
-
-const BASE = "https://www.ebm.co.th/mobapi-routemap";
+import { upstreamAuthHeaders, upstreamUrl, type UpstreamEndpoint } from "./upstream-relay";
 const STATION_LIST_PATH = "/api/RouteMap/StationList?lang=en";
 const FREQUENCY_PATH = "/api/Service/FrequencyStation";
 const FIRST_LAST_PATH = "/api/RouteMap/FirstTrainLastTrain";
@@ -196,10 +195,15 @@ function latest(times: unknown): string {
   return afterMidnight ?? values[values.length - 1] ?? "";
 }
 
-async function postJson(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
-  const res = await fetch(`${BASE}${path}`, {
+async function postJson(
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+  endpoint?: UpstreamEndpoint,
+): Promise<unknown> {
+  const res = await fetch(upstreamUrl(path, endpoint), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...upstreamAuthHeaders(endpoint) },
     body: JSON.stringify(body),
     signal,
     cache: "no-store",
@@ -217,13 +221,14 @@ async function postJson(path: string, body: unknown, signal: AbortSignal): Promi
 export async function fetchSchedules(
   codes: string[],
   deadline?: AbortSignal,
+  endpoint?: UpstreamEndpoint,
 ): Promise<ScheduleMap> {
   const out: ScheduleMap = {};
   if (codes.length === 0) return out;
   const budget = deadlineAfter(TIMEOUT_MS);
   const signal = deadline ? AbortSignal.any([budget.signal, deadline]) : budget.signal;
   try {
-    const list = (await postJson(STATION_LIST_PATH, {}, signal)) as { data?: unknown };
+    const list = (await postJson(STATION_LIST_PATH, {}, signal, endpoint)) as { data?: unknown };
     const ids = new Map<string, number>();
     if (Array.isArray(list.data)) {
       for (const line of list.data as { StationList?: unknown }[]) {
@@ -241,8 +246,8 @@ export async function fetchSchedules(
         if (id === undefined) return;
         try {
           const [frequency, firstLast] = await Promise.all([
-            postJson(FREQUENCY_PATH, { StationID: id }, signal),
-            postJson(FIRST_LAST_PATH, { StationID: id }, signal),
+            postJson(FREQUENCY_PATH, { StationID: id }, signal, endpoint),
+            postJson(FIRST_LAST_PATH, { StationID: id }, signal, endpoint),
           ]);
           const rows = (frequency as { data?: unknown }).data;
           const row = Array.isArray(rows) ? (rows[0] as FrequencyEntry | undefined) : undefined;

@@ -13,7 +13,7 @@ Preview: **[/v2](https://bangkok-transit.com/v2)** shows the next station UI —
 ## Highlights
 
 - **Costs don't grow with users.** Live arrivals are polled once, centrally, by a single Cloudflare Durable Object and published as one JSON file behind the CDN. A thousand riders cost the same as one — everything fits Cloudflare's free tier with wide margins ([cost model](docs/architecture.md#cost-model)).
-- **Honest live data.** Countdowns run on the server's clock (corrected from `Date`/`Age` headers), so a phone with a wrong clock still counts down right. If updates stall, the last-known times stay up with their age in amber instead of vanishing; if the source API is down, the app says so.
+- **Honest live data.** Countdowns run on the server's clock (corrected from `Date`/`Age` headers), so a phone with a wrong clock still counts down right. If updates stall, the last-known times stay up with their age in amber instead of vanishing; past an hour the countdowns are spent, so the card says the feed paused and lets the published timetable answer rather than claiming *unavailable*. If the source API is down, the app says so.
 - **An honest trip total.** Door-to-door time includes the wait for the first train — live when BTS data is fresh, otherwise the published headway — and the sheet warns when a trip is outside service hours or near the last train.
 - **Works offline.** After one visit the app shell, route data and the rail-network basemap are cached on the device (service worker precache + a one-time background map warm-up), so it opens instantly with no connection and routing, search, the map and station cards all keep working. Only live times pause, with an "Offline" notice. Well-known places (malls, hospitals, airports, attractions) are bundled and searchable offline; Google Places is only the opt-in fallback.
 - **"Your station" alert.** Turn on *Alert me near my stop* in the route sheet to get a chime, vibration and on-screen/screen-reader alert N stops before (0–3) and at your destination, optionally at line changes. It runs entirely on-device from GPS, so it works offline (keep the screen on; GPS is weak underground). The chime is requested as a playback sound so the iPhone silent switch does not mute it; iPhones have no web vibration API, so there it is sound and on-screen only.
@@ -26,11 +26,11 @@ Preview: **[/v2](https://bangkok-transit.com/v2)** shows the next station UI —
 ## Architecture
 
 ```
-                         ┌──────────── every 10 s (backs off when upstream is down)
+                         ┌──────────── every 90 s (backs off when upstream is down)
                          ▼
- cron (1/min, watchdog) → ArrivalsPoller (one Durable Object) → BTS's own
-                                    │                              (one call per station,
-                                    │ arrivals.json                 encrypted request)
+ cron (1/min, watchdog) → ArrivalsPoller (one Durable Object) → Thai relay → BTS's own
+                                    │                                        (one call per station,
+                                    │ arrivals.json                           encrypted request)
                                     ▼
                                R2 bucket ──→ Cloudflare CDN (live.bangkok-transit.com, s-maxage=10)
                                                     │
@@ -38,6 +38,8 @@ Preview: **[/v2](https://bangkok-transit.com/v2)** shows the next station UI —
                                                     ▼
                                               phones & laptops
 ```
+
+The relay is one small forwarder on a Thai home connection (`server/relay/`): BTS's API has answered `403` to every non-Thai address since 2026-12-12, and a Worker cannot change its egress. The poller is still the only thing that calls the API, so the cost model is unchanged.
 
 The site is a fully static Next.js export served as Cloudflare Workers static assets — no server code. Details, failure modes and the cost model: **[docs/architecture.md](docs/architecture.md)**. Dashboard configuration that isn't in code, and how to diagnose production: **[docs/operations.md](docs/operations.md)**.
 
@@ -82,7 +84,7 @@ To point the site at a local copy of the live document, set `NEXT_PUBLIC_ARRIVAL
 
 - **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every push and PR: lint, typecheck, unit tests, production dependency audit and the Playwright suite for the site, plus a throttled first-load performance budget (`npm run test:perf`); typecheck, Workers-runtime tests, a dry-run bundle and an audit for the poller.
 - **CD** is Cloudflare Workers Builds: a push to `main` builds and deploys the site (repo root) and the poller (`cloudflare/poller`). No Cloudflare credentials are stored in GitHub.
-- **Monitoring** ([`.github/workflows/live-check.yml`](.github/workflows/live-check.yml)) runs `scripts/check-live.mjs` against production every 30 minutes; a failure emails the repo owner.
+- **Monitoring** ([`.github/workflows/live-check.yml`](.github/workflows/live-check.yml)) runs `scripts/check-live.mjs` against production every 30 minutes; a failure emails the repo owner. The poller also pushes its own alert (an ntfy topic held as the `ALERT_URL` secret) on the first cycle that declares an outage, on recovery with how long it lasted, and when the relay refuses the poller's key — state changes only, never one message per failed poll.
 
 ## Data
 

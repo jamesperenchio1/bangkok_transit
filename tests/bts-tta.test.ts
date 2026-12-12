@@ -117,11 +117,30 @@ describe("fetchUpstream", () => {
       expect(seen?.method).toBe("POST");
       const headers = seen?.headers as Record<string, string>;
       expect(headers.Authkey).toBeTruthy();
+      // Nothing relay-shaped leaks into a direct call.
+      expect(headers["x-relay-key"]).toBeUndefined();
       expect(JSON.parse(String(seen?.body))).toMatchObject({ lang: "en", data: expect.any(String) });
     } finally {
       vi.restoreAllMocks();
       globalThis.fetch = realFetch;
     }
+  });
+
+  it("sends through the relay when one is configured", async () => {
+    let url = "";
+    let headers: Record<string, string> = {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      headers = init?.headers as Record<string, string>;
+      return Response.json(payload());
+    });
+    const key = "relay-key-for-the-tests-0123456789";
+    const arrivals = await fetchUpstream("N1", undefined, { base: "https://bts-relay.example.com/", key });
+    expect(arrivals.station.code).toBe("N1");
+    // Same path on the relay as on the origin; the trailing slash collapses.
+    expect(url).toBe("https://bts-relay.example.com/api/TTA/TrainTimeArrival?station=N1");
+    expect(headers["x-relay-key"]).toBe(key);
+    expect(headers.Authkey).toBeTruthy();
   });
 
   it("fails loudly when the origin rejects the request", async () => {
