@@ -60,6 +60,18 @@ export function arrivalClockTime(
 }
 
 /**
+ * A stored timestamp as a Bangkok wall clock - "paused since 14:05" needs a
+ * time, not a relative age, or the reader cannot tell today from this morning.
+ */
+export function clockOf(iso: string, lang: Lang): string {
+  const at = parseUtc(iso);
+  if (Number.isNaN(at)) return "?";
+  const clock = useSettingsStore.getState().settings.clock;
+  const format = clock === "auto" ? bangkokClocks[lang] : forcedClock(lang, clock === "12h");
+  return format.format(new Date(at));
+}
+
+/**
  * The upstream is undocumented, so a train's ETA field can be missing or the
  * wrong type. Coerce what is usable and ignore the rest: a malformed ETA must
  * never blank the station card - a NaN that reaches Intl.DateTimeFormat

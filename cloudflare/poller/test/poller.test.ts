@@ -56,6 +56,22 @@ describe("ArrivalsPoller", () => {
     expect(cacheControl).toBe("public, max-age=0, s-maxage=10, stale-if-error=300");
   });
 
+  it("sends every poll to the configured upstream base, not the origin", async () => {
+    mockUpstream(ok);
+    const stub = freshPoller();
+    await arm(stub);
+    await runDurableObjectAlarm(stub);
+
+    // Production is configured for the Thai relay (wrangler.jsonc); a poll
+    // that skipped it would be 403d by the origin in the real world.
+    const relay = new URL(env.UPSTREAM_BASE).hostname;
+    const hosts = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.map(([input]) => new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).hostname);
+    expect(hosts.length).toBeGreaterThan(0);
+    expect(new Set(hosts)).toEqual(new Set([relay]));
+  });
+
   it("is started by the cron watchdog when no alarm is set", async () => {
     mockUpstream(ok);
     const stub = freshPoller();

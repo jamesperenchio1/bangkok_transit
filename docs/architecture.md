@@ -10,6 +10,8 @@
 
 Live arrivals come from the API behind www.bts.co.th — `www.ebm.co.th/mobapi-routemap`, the official BTS website's own feed. The third-party host we used before (`bts-api.topmile.com`) began answering `403 {"error":"forbidden"}` on every data path on 2026-11-30 (its `/health` still says ok), so the poller reproduces the BTS site's own request instead — see `lib/bts-tta.ts`.
 
+On 2026-12-12 the origin itself started answering a bare `403` to every caller outside Thailand (Cloudflare's `apac` colo included) while still serving Thai lines normally — the API was never down, the network was. A Worker cannot change its egress, so the poller now calls a one-file relay on the home server in Bangkok (`server/relay/`, published over Tailscale Funnel as `ubuntu-server.tailbf681c.ts.net`) which forwards the identical request. The Durable Object is still the only caller and the only publisher; only the last hop moved, and the relay costs nothing per user.
+
 - **Encrypted request** — the JSON body is AES-256-GCM and the key+IV travel RSA-encrypted (PKCS#1 v1.5) in an `Authkey` header. Workers' WebCrypto has no PKCS#1 v1.5, so that block is padded and exponentiated by hand with `BigInt`; AES-GCM uses `crypto.subtle`.
 - **One request per station** — no batch endpoint (60 BTS Sukhumvit/Silom codes).
 - **Coverage is BTS Sukhumvit + Silom** — the other lines have no live feed; a code outside coverage returns `IsSuccess: false`.
@@ -28,9 +30,10 @@ So the browser can't talk to it, and nothing per-user may talk to it either: per
 cron * * * * *  ──► Worker.scheduled() ──► ArrivalsPoller.ensureRunning()   (watchdog)
                                                 │ re-arms the alarm if none is set
                                                 ▼
-                     ArrivalsPoller.alarm()  ── every 10 s (5 min overnight; backoff when down)
+                     ArrivalsPoller.alarm()  ── every 90 s (5 min overnight; backoff when down)
                        1. pick the 31 stalest of 60 stations (3 while the upstream is down)
                        2. fetch them, 6 at a time, within a 9.5 s budget; stop at the first 429
+                          └─► relay on a Thai line ──► www.ebm.co.th   (the origin 403s non-Thai IPs)
                        3. merge with previous readings (failures keep their last reading)
                        4. update upstream health (ok / degraded / down + outage history)
                        5. write arrivals.json to R2 — unless nothing a client reads changed
@@ -50,15 +53,15 @@ The site (`bangkok-transit.com`) is a static Next.js export served as Workers st
 ### Why a Durable Object
 
 - **Exactly one poller worldwide, by construction.** `idFromName("bts")` always addresses the same object, so there's no lock or leader election to get wrong.
-- **10-second cadence.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself every 10 seconds. The cron stays only as a watchdog.
+- **A cadence set by the cyclists, not the feed.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself. Since the upstream moved behind the relay the poller takes half the network every 90 s, so each station refreshes about every 3 minutes — still quicker than the 3–5 min headway it is reporting, and roughly a tenth of the calls the old 10-second loop made.
 - **State without a database.** Readings live in memory and in the published R2 file (reloaded after an eviction); upstream health lives in the object's own storage, so an eviction doesn't reset the backoff or lose the outage history.
-- **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 31 stalest stations — normally the other half from last time, so every station refreshes about every 20 seconds. A station that failed is stalest next time and retried first.
+- **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 31 stalest stations — normally the other half from last time, so every station refreshes about every 3 minutes. A station that failed is stalest next time and retried first.
 
 ### Why one file on a CDN, not an API
 
 Every user wants the same data. Publishing it once and letting the CDN serve it means the backend does the same work for one visitor or a million. `max-age=0` makes browsers come back to the edge each poll; `s-maxage` lets the edge hold one copy for everyone. `fetch(..., { cache: "no-store" })` only bypasses the browser's own cache — the edge still answers.
 
-Polling a cached file beats WebSockets/SSE here: the data changes every ~20 s, the client counts down between updates anyway, and a cached GET costs nothing while a held connection would.
+Polling a cached file beats WebSockets/SSE here: the data changes every few minutes, the client counts down between updates anyway, and a cached GET costs nothing while a held connection would.
 
 ### CORS and the server clock
 
@@ -100,8 +103,8 @@ Android's back button and the iOS edge swipe fire `popstate`; a static export ha
 - Merges by newest reading per station, so a partial or empty response never wipes what's on screen. When a newer reading stops listing a direction, its older trains are kept, re-timed, and stamped `carried_from` so the card can say how old they really are.
 - What the live-times block says is decided once, in `lib/arrivals-view.ts`, and drawn twice: `components/StationEta.tsx` (map card, v2 sheet) and `components/StationArrivals.tsx` (station page). Outside the timetable — or when the next live train is more than 20 minutes out — it returns *service has not started / has ended* with the first train per direction, instead of counting down tomorrow's first trains at 3am.
 - Station facts are one component too: `components/StationFacts.tsx` draws the landmark and exits for the map card, the v2 sheet and the station page, so the same station reads the same everywhere. Runs of bare exits collapse to `1–4`.
-- Readings older than the freshness window are shown as *last known* (amber, with their age); older than 30 min they're dropped everywhere — server, store and render. If the poller reports the upstream down, the card says so.
-- The window follows the poller's own cadence rather than a fixed 90 s. The published document carries `poll.everyMs` and `poll.quiet`; overnight (01:15–04:45 Bangkok) the poller deliberately polls every five minutes, so the window widens to `everyMs + 60 s` (capped at 30 min). Without that, every card and every station page claimed *last known* for ~80% of the night while nothing was wrong.
+- Readings older than the freshness window are shown as *last known* (amber, with their age) and keep counting down; past an hour (`PAUSED_AFTER_MS`) the countdowns are spent, so the card says *live times paused since HH:MM* and lets the published timetable answer, and past six hours the reading is dropped everywhere — server, store and render. The app must never say "unavailable" while it still holds a real reading, so a feed that stops for a morning shows a paused card, not a blank one. If the poller reports the upstream down, the card says so.
+- The window follows the poller's own cadence rather than a fixed 90 s. The published document carries `poll.everyMs` and `poll.quiet`: the poller deliberately refreshes each station every few minutes (five overnight), so the window is `everyMs + 60 s`, never past the one-hour pause point. Without that, every card and every station page claimed *last known* between polls while nothing was wrong.
 - The service worker never caches `arrivals.json` (`NetworkOnly`): a cached copy's old `Date` header would wind the client's clock back and make stale times look live.
 
 ## Offline (`app/sw.ts`, `lib/offline-warm.ts`)
@@ -211,22 +214,25 @@ All numbers per day unless stated; limits are Cloudflare's free plan (checked ag
 
 | Resource | Usage | Free limit | Share |
 | --- | --- | --- | --- |
-| Durable Object requests (alarms + watchdog RPC) | ≈ 7,400 alarms + 1,440 cron calls ≈ 8,900 | 100,000 | ~9% |
-| Durable Object duration (128 MB) | worst case awake all service hours ≈ 9,500 GB-s; billed only while active, so typically far less | 13,000 GB-s | ≤ 73% |
+| Durable Object requests (alarms + watchdog RPC) | ≈ 860 alarms + 1,440 cron calls ≈ 2,300 | 100,000 | ~2% |
+| Durable Object duration (128 MB) | ≈ 1,100 GB-s (860 alarms, ~1.2 s awake each; quiet hours poll every 5 min) | 13,000 GB-s | ~8% |
 | Worker requests (cron) | 1,440 | 100,000 | ~1.5% |
-| R2 Class A (writes) | ≤ 7,400/day ≈ 223k/month; identical documents are skipped | 1M / month | ≤ 22% |
+| R2 Class A (writes) | ≤ 860/day ≈ 26k/month; identical documents are skipped | 1M / month | ≤ 3% |
 | R2 Class B (reads) | edge revalidations go through one upper tier (Smart Tiered Cache, enabled): ≤ 8,640/day ≈ 260k/month | 10M / month | ~3% |
 | Static assets | every page view | unlimited, free | — |
 | CDN bandwidth / R2 egress | every client poll | free | — |
-| Upstream API | ≤ 186 calls/min, constant | (their rate limit ≈ 180/min) | — |
+| Upstream API (via the relay) | ≈ 21 calls/min while active (860 alarms × 31 stations), ~3 min per station | (their rate limit ≈ 180/min) | — |
 
-Durable Object duration is the tightest line, and the reason two details matter: timeouts are cancelled as soon as a poll finishes (an `AbortSignal.timeout()` left a 9.5 s timer pending after every poll, keeping the object busy), and the poller backs off to a 3-station probe every few minutes when the upstream is down rather than staying awake for 31 failing calls every 10 s.
+The relay moves the egress, not the load, and it is one constant-cost box: the same ~21 calls/min whether one rider or a million.
+
+Nothing here is tight any more. The 90-second cadence cut Durable Object time by roughly an order of magnitude, and the two details that used to matter still do: timeouts are cancelled as soon as a poll finishes (an `AbortSignal.timeout()` left a 9.5 s timer pending after every poll, keeping the object busy), and the poller backs off to a 3-station probe every few minutes when the upstream is down rather than staying awake for 31 failing calls on the normal cadence.
 
 ## Failure modes
 
 | What breaks | What users see | What happens |
 | --- | --- | --- |
-| Upstream 5xx / timeouts | Last-known times in amber, then "BTS live times are down at the source" | After two failed cycles: state `down`, incident opened, probe 3 stations with backoff (20 s → 5 min). First answer closes the incident. |
+| Upstream 5xx / timeouts / 403 | Last-known times in amber, then "BTS live times are unavailable" | After two failed cycles: state `down`, incident opened, probe 3 stations with backoff (20 s → 5 min). First answer closes the incident. |
+| Relay or tunnel unreachable (home line offline, DNS) | Same as an outage: last-known, then unavailable | Recorded like any upstream failure (`upstream 502` / connection error), same backoff. Recovery steps are in `server/relay/README.md`; a `401` there means the Worker's `RELAY_KEY` and the relay's key disagree. |
 | Upstream 429 | Some stations a few seconds older | The cycle stops sending at the first 429; the rest are stalest next time. |
 | Poller alarm chain stops | Times age into "last known" | The cron watchdog re-arms it within a minute. |
 | Durable Object evicted | Nothing | Readings reload from R2, health from storage; a code that already has a reading counts as tried, so the document stays "complete" (no fast-polling burst). |

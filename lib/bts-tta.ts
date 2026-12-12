@@ -21,8 +21,9 @@
  * those lines.
  */
 import { deadlineAfter, isValidArrivals, type ArrivalPlatform, type Arrivals } from "./bts";
+import { UPSTREAM_ORIGIN, upstreamAuthHeaders, upstreamUrl, type UpstreamEndpoint } from "./upstream-relay";
 
-export const UPSTREAM = "https://www.ebm.co.th/mobapi-routemap";
+export const UPSTREAM = UPSTREAM_ORIGIN;
 export const TTA_PATH = "/api/TTA/TrainTimeArrival";
 export const UPSTREAM_TIMEOUT_MS = 8_000;
 
@@ -255,8 +256,12 @@ export function mapTtaResponse(payload: TtaResponse, code: string, now = Date.no
   };
 }
 
-/** `deadline` lets a caller cut the call short on top of the per-call timeout. */
-export async function fetchUpstream(code: string, deadline?: AbortSignal): Promise<Arrivals> {
+/** `endpoint` selects the origin or the Thai relay in front of it; `deadline` lets a caller cut the call short on top of the per-call timeout. */
+export async function fetchUpstream(
+  code: string,
+  deadline?: AbortSignal,
+  endpoint?: UpstreamEndpoint,
+): Promise<Arrivals> {
   const timeout = deadlineAfter(UPSTREAM_TIMEOUT_MS);
   const signal = deadline ? AbortSignal.any([timeout.signal, deadline]) : timeout.signal;
   try {
@@ -264,12 +269,13 @@ export async function fetchUpstream(code: string, deadline?: AbortSignal): Promi
     // The code goes in the query too: the origin ignores it, but the body is
     // encrypted, so this is what makes a request identifiable in logs and in
     // the poller's tests.
-    const url = `${UPSTREAM}${TTA_PATH}?station=${encodeURIComponent(code)}`;
+    const url = upstreamUrl(`${TTA_PATH}?station=${encodeURIComponent(code)}`, endpoint);
     const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authkey: authKey,
+        ...upstreamAuthHeaders(endpoint),
       },
       body: JSON.stringify({ data, lang: "en" }),
       signal,

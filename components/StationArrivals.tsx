@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import type { Station } from "@/data/stations";
 import { startArrivalsPolling } from "@/lib/arrivals-store";
 import { arrivalView } from "@/lib/arrivals-view";
-import { directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
+import { clockOf, directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
 import { useT } from "@/lib/i18n";
 // The published timetable, used when there is no live reading to describe.
 import { headwayLabel, scheduleNow } from "@/lib/bts-schedule";
@@ -127,6 +127,22 @@ export function StationArrivals({ station }: { station: Station }) {
               </li>
             ))}
           </ul>
+        ) : null}
+        {updated(view.updatedAt)}
+      </section>
+    );
+  }
+
+  if (view.kind === "paused") {
+    // The feed went quiet long enough that its countdowns are spent. That is
+    // not "no live data": name when it last spoke, keep the timetable, and
+    // never claim the times are unavailable while a reading exists.
+    return (
+      <section>
+        {heading}
+        <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">{t.timesPaused(clockOf(view.since, lang))}</p>
+        {scheduled ? (
+          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{scheduled}</p>
         ) : null}
         {updated(view.updatedAt)}
       </section>

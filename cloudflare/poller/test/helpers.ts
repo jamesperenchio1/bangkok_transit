@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { env } from "cloudflare:workers";
 import type { Arrivals } from "../../../lib/bts";
 
 /**
@@ -75,6 +76,25 @@ export function arrivalsFor(code: string, at = Date.now()): Arrivals {
 type Responder = (code: string) => Response | Promise<Response>;
 
 /**
+ * Hosts the poller may talk to: the origin, plus whatever `UPSTREAM_BASE`
+ * points at. Tests run with the real `wrangler.jsonc` bindings, so this keeps
+ * them exercising the production route (the Thai relay) instead of quietly
+ * mocking only the origin and letting the relay URL hit the network.
+ */
+function upstreamHosts(): Set<string> {
+  const hosts = new Set(["www.ebm.co.th"]);
+  const base = (env as { UPSTREAM_BASE?: string }).UPSTREAM_BASE;
+  if (base) {
+    try {
+      hosts.add(new URL(base).hostname);
+    } catch {
+      // A malformed base is the Worker's problem, not the mock's.
+    }
+  }
+  return hosts;
+}
+
+/**
  * Replaces the global fetch for the upstream API only. Returns the list of
  * station codes requested, in order.
  *
@@ -88,7 +108,7 @@ export function mockUpstream(respond: Responder): string[] {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     // Anything else (the test runtime's own plumbing) goes through untouched.
-    if (url.hostname !== "www.ebm.co.th") return realFetch(input, init);
+    if (!upstreamHosts().has(url.hostname)) return realFetch(input, init);
     // The timetable endpoints (lib/bts-schedule) are not what these tests are
     // about: answer them with an empty, valid shape and don't count them as
     // live polls. A test that cares about timetables uses tests/bts-schedule.

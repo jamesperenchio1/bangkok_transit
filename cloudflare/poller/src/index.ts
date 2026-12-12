@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { deadlineAfter, type Arrivals } from "../../../lib/bts";
 import { fetchUpstream } from "../../../lib/bts-tta";
 import { fetchSchedules, type ScheduleMap } from "../../../lib/bts-schedule";
+import type { UpstreamEndpoint } from "../../../lib/upstream-relay";
 import {
   buildArrivalsDocument,
   mergeArrivals,
@@ -10,6 +11,7 @@ import {
 } from "../../../lib/arrivals-document";
 import { liveStations } from "../../../data/stations";
 import {
+  alertFor,
   batchSize,
   failureReason,
   initialHealth,
@@ -17,6 +19,7 @@ import {
   nextHealth,
   nextIntervalMs,
   stalest,
+  stationRefreshMs,
   DOCUMENT_KEY,
   type Health,
 } from "./schedule";
@@ -25,8 +28,15 @@ import {
  * One poll of the BTS arrivals API, shared by every user, published as one
  * file that Cloudflare's CDN serves to everybody:
  *
- *   cron (1/min, watchdog) -> ArrivalsPoller DO -- alarm every 10s -->
- *   upstream (the stalest half) -> R2 arrivals.json -> CDN -> every client
+ *   cron (1/min, watchdog) -> ArrivalsPoller DO -- alarm every 90s -->
+ *   Thai relay (the stalest half) -> upstream -> R2 arrivals.json -> CDN -> every client
+ *
+ * The upstream is only reachable from Thailand (it answers a bare 403 to every
+ * other network since 2026-12-12), so the direct calls go through a small
+ * relay on a home line rather than out of Cloudflare; see server/relay. That
+ * also sets the cadence: the relay is one residential connection, so polling
+ * is deliberately slow (any given station about every 3 minutes) instead of
+ * the 10s this used to run at.
  *
  * There is exactly one ArrivalsPoller instance worldwide, so "one poller"
  * holds by construction - no lock. User traffic only ever hits the CDN copy
@@ -36,9 +46,9 @@ import {
  * Free-plan fit: an invocation may make at most 50 outside fetches, 6 at a
  * time. So each alarm polls the BATCH stations whose readings are oldest -
  * normally the other half from last time, so every station refreshes about
- * every 2 x ACTIVE_INTERVAL_MS = 20s. A station whose call failed (or didn't
- * fit before the deadline) is simply oldest next time, so it is retried
- * first instead of waiting on a fixed half that keeps failing the same way.
+ * every 2 alarms. A station whose call failed (or didn't fit before the
+ * deadline) is simply oldest next time, so it is retried first instead of
+ * waiting on a fixed half that keeps failing the same way.
  *
  * When whole cycles fail (the upstream is down), it backs off to probing a
  * few stations on a growing interval, publishes `status.state = "down"` with
@@ -108,6 +118,15 @@ export class ArrivalsPoller extends DurableObject<Env> {
   private scheduleData: ScheduleMap | null = null;
   private scheduleAt: Record<string, number> | null = null;
 
+  /**
+   * Where the upstream calls go. In production this is the relay on a home
+   * line (UPSTREAM_BASE), because the origin refuses every non-Thai network;
+   * left unset, the calls go straight to the origin as they always did.
+   */
+  private get endpoint(): UpstreamEndpoint {
+    return { base: this.env.UPSTREAM_BASE, key: this.env.RELAY_KEY };
+  }
+
   /** Called by the cron every minute: restarts the alarm chain if it ever stopped. */
   async ensureRunning(): Promise<void> {
     if ((await this.ctx.storage.getAlarm()) === null) {
@@ -168,7 +187,7 @@ export class ArrivalsPoller extends DurableObject<Env> {
     const batch = due.slice(0, SCHEDULE_BATCH);
     const budget = deadlineAfter(SCHEDULE_BUDGET_MS);
     try {
-      const fetched = await fetchSchedules(batch, budget.signal);
+      const fetched = await fetchSchedules(batch, budget.signal, this.endpoint);
       let changed = false;
       for (const [code, schedule] of Object.entries(fetched)) {
         data[code] = schedule;
@@ -212,7 +231,7 @@ export class ArrivalsPoller extends DurableObject<Env> {
       while (cursor < codes.length && !throttled && Date.now() - startedAt < START_BUDGET_MS) {
         const code = codes[cursor++];
         try {
-          fresh[code] = await fetchUpstream(code, deadline);
+          fresh[code] = await fetchUpstream(code, deadline, this.endpoint);
         } catch (err) {
           // Keeps its previous reading (shown with its age); it is among the
           // stalest next cycle, so it is retried first.
@@ -247,12 +266,26 @@ export class ArrivalsPoller extends DurableObject<Env> {
       polled: codes.length,
       ok,
       failed,
-      // Tell clients how often to expect a new reading: overnight the poller
-      // slows down by design, and a client must not call that a stall.
-      everyMs: nextIntervalMs(now, this.health),
+      // Tell clients how often any one station actually gets a new reading:
+      // an alarm covers only half of them, and overnight the poller slows down
+      // by design, so a client must not call either case a stall.
+      everyMs: stationRefreshMs(nextIntervalMs(now, this.health), CODES.length),
       quiet: isQuietHours(now),
     };
     if (Object.keys(failed).length > 0) console.warn("upstream failures", report);
+    // One message per change of state, never per failed poll: a four-hour
+    // outage should be one notification, not forty-eight. waitUntil, so a
+    // slow notifier cannot hold the alarm open or eat the subrequest budget.
+    const alert = alertFor(health, this.health, report, now);
+    if (alert && this.env.ALERT_URL) {
+      this.ctx.waitUntil(
+        fetch(this.env.ALERT_URL, {
+          method: "POST",
+          headers: { Title: "Bangkok Transit live times" },
+          body: alert,
+        }).catch((err) => console.warn("alert failed", err)),
+      );
+    }
     // A code with a reading already in hand has had its turn, even if this
     // instance was just (re)created. Without this, an eviction would drop
     // the document back to "filling" (2 s edge cache, clients fast-polling)

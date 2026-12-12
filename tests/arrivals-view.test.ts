@@ -177,6 +177,22 @@ describe("arrival view", () => {
     expect(mixed).toMatchObject({ kind: "arrivals", carriedFrom: null, mixedCarriedFrom: true });
   });
 
+  it("stops counting down an old reading instead of calling the feed unavailable", () => {
+    const stale = iso(NOON - 61 * 60_000);
+    const view = arrivalView(
+      input({ now: NOON, data: nightArrivals({ timestamp: stale, server_time: stale }) }),
+    );
+    expect(view).toMatchObject({ kind: "paused", since: stale, updatedAt: stale });
+  });
+
+  it("still answers from the timetable when that old reading is from overnight", () => {
+    const stale = iso(NIGHT - 61 * 60_000);
+    const view = arrivalView(
+      input({ data: nightArrivals({ timestamp: stale, server_time: stale }) }),
+    );
+    expect(view.kind).toBe("outsideService");
+  });
+
   it("lets upstream win when the station's line has no timetable entry", () => {
     const view = arrivalView(input({ lines: [] as LineKey[] }));
     expect(view.kind).toBe("arrivals");

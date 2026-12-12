@@ -3,7 +3,7 @@
 import { useSettingsStore } from "@/lib/settings-store";
 import { useArrivals, useStationSchedule } from "@/lib/use-arrivals";
 import { arrivalView, type ArrivalsView, type ViewPlatform } from "@/lib/arrivals-view";
-import { directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
+import { clockOf, directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
 // The published timetable, used when there is no live reading to describe.
 import { headwayLabel, scheduleNow } from "@/lib/bts-schedule";
 import type { Station } from "@/data/stations";
@@ -167,6 +167,21 @@ export function StationEta({ station }: { station: Station }) {
               </div>
             ))}
           </div>
+        ) : null}
+        {updated(view.updatedAt)}
+      </div>
+    );
+  }
+
+  if (view.kind === "paused") {
+    // The countdowns are spent, but that is not "no times": we know when the
+    // feed last spoke. Say that, and let the timetable answer the rest - the
+    // card never falls back to "unavailable" while it holds a real reading.
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-amber-800 dark:text-amber-300">{t.timesPaused(clockOf(view.since, lang))}</p>
+        {scheduled ? (
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">{scheduled}</p>
         ) : null}
         {updated(view.updatedAt)}
       </div>
