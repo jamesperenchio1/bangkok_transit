@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -43,6 +44,30 @@ test.describe("V2 journey-first preview", () => {
     await expect(page.getByText("Step 2 of")).toBeVisible();
 
     expect(errors).toEqual([]);
+  });
+
+  test("Home, plan comparison and active journey have no axe violations", async ({ page }) => {
+    const audit = async () => {
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+    };
+
+    await page.goto("/v2");
+    await audit();
+
+    await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
+    await page.getByRole("option", { name: /^Siam.*Station/ }).first().click();
+    await page.getByRole("combobox", { name: "To", exact: true }).fill("Asok");
+    await page.getByRole("option", { name: /^Asok.*Station/ }).first().click();
+    await page.getByRole("button", { name: "Find routes" }).click();
+    await audit();
+
+    await page.getByText("Fastest").click();
+    await page.getByRole("button", { name: "Start journey" }).click();
+    await expect(page.getByRole("button", { name: "Next step" })).toBeVisible();
+    await audit();
   });
 
   test("nearby stations are not fetched until the rider asks for them", async ({ page }) => {
