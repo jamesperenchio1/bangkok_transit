@@ -305,10 +305,12 @@ export function HomeClient({
   // The dot follows every fix; anything that decides something for the rider
   // (nearest station, stop alerts) waits for `settled`, so a jittery fix can't
   // flip the destination station on the card.
-  const nearest = useMemo(
-    () => (settled ? nearestStation(settled.lat, settled.lon) : null),
-    [settled],
-  );
+  const nearest = useMemo(() => {
+    if (!settled) return null;
+    const found = nearestStation(settled.lat, settled.lon);
+    // A position in another city is not a Bangkok station suggestion.
+    return found && found.meters <= 30_000 ? found : null;
+  }, [settled]);
 
   // Resolve a "route from here" shortcut once, after the position is trusted.
   useEffect(() => {
