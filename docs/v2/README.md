@@ -11,9 +11,9 @@ honest phase status. (The existing `/v2` URL is a station-sheet preview under
 | Branch | `v2/product` |
 | Base revision | `90c116c` (`fix: keep place privacy and improve bilingual search`) |
 | Date | 2026-12-16 |
-| Status | Phase 0 done · Phase 1 research ongoing · Phase 2 implementation in progress |
-| Change scope | Research/data foundation only (`docs/v2/**`, `data/v2/**`, `scripts/v2/**`, `tests/v2-data.test.ts`); no runtime UI, routing, data or API behaviour changed |
-| Validation | `node scripts/v2/check-data.mjs` (manifest OK, gaps reported); `npx vitest run tests/v2-data.test.ts tests/data.test.ts` (29 passed); `npm run typecheck` (passed); targeted ESLint passed. |
+| Status | Phase 0 done · Phase 1 research ongoing · Phase 2 preview shell in progress |
+| Change scope | V2 data/research foundation plus the separate `/v2` preview, shared local planning modules and local-only saved state. Classic `/` behaviour is unchanged. No live-data or backend changes. |
+| Validation | `npm run typecheck`, `npm run lint`, production `npm run build` (885 pages, `/v2` emitted); 76 targeted Vitest tests; `e2e/v2.spec.ts` 2/2 desktop; `/v2` axe scan on Home and Plan returned no violations. Visual smoke at 390×844 and 1280×900. `node scripts/v2/check-data.mjs` reports the known data gaps. |
 
 Re-validate after any V2 branch update and edit this table rather than adding
 history. Do not mark a phase or dataset done until its check is in the repo.
@@ -111,7 +111,7 @@ unverified or unlicensed data.
 | --- | --- | --- | --- |
 | **Phase 0 — Foundations** | **Done** | Existing app is a static PWA with MapLibre, routing, local fares, offline support and BTS live data via the Durable Object + Thai relay. V2 ledger, source inventory, manifest, checker and tests added. | Keep invariants green while V2 work lands. |
 | **Phase 1 — Research** | **Ongoing** | Source inventory covers all 10 rail lines + BRT across identity/geometry, schedules, fares, exits/facilities/accessibility, advisories and live arrivals; licences and gaps recorded. Gaps: BRT absent; exits 89/192 rail stations; no facilities/accessibility data; no advisory feed; 5 fare systems unverified; Yellow/Pink hop times are placeholders; live arrivals BTS only. | Verify fares against operator tables; fill exits from operator pages; run the official-app/emulator verification protocol for facilities/accessibility; research BRT sources and any live/advisory feeds without inventing endpoints. |
-| **Phase 2 — Implementation** | **In progress** | The existing app supplies the working base. This change adds no V2 runtime feature and promotes no new dataset into the app. | Only after Phase 1 evidence: add verified data to runtime through scripts/tests, build V2 UX on the one map and offline contract, retire Google runtime opt-ins at cutover. |
+| **Phase 2 — Implementation** | **In progress** | V2 preview at `/v2`: journey-first Home, station/place search, material alternatives, schematic route steps, persistent active journey, Saved, Explore and Settings. Local-only by default; classic `/` unchanged. Shared pure modules cover route alternatives and step progress; versioned `lib/v2` storage survives corrupt data and expires journeys after 6h. | Complete visual/a11y review on real mobile and desktop widths, wire offline package download/verify UI when the PMTiles asset exists, add broader V2 E2E coverage, then mobile/map integration and setUpgrade/cutover checks. |
 
 ## Files
 
