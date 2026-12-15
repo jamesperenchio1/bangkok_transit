@@ -13,6 +13,10 @@ interface LocalPlace {
   id: string;
   name: string;
   nameTh?: string;
+  /** Alternative names already recorded in the source data (OSM tags). */
+  aliases?: string[];
+  /** Optional explicit English name when `name` is not English. */
+  nameEn?: string;
   kind: string;
   lat: number;
   lon: number;
@@ -32,8 +36,9 @@ function normalize(text: string): string {
 
 /**
  * Names riders type that do not appear verbatim in OSM names: airport codes,
- * and the English habit of "icon siam" vs "ICONSIAM". Keys and values are
- * already normalised; matching either side adds the other as a search term.
+ * and the English habit of "icon siam" vs "ICONSIAM". Matching either side
+ * adds the other as a search term, so Thai and English queries expand in both
+ * directions.
  */
 const ALIASES: Record<string, string[]> = {
   bkk: ["suvarnabhumi", "สุวรรณภูมิ"],
@@ -44,6 +49,25 @@ const ALIASES: Record<string, string[]> = {
   iconsiam: ["ไอคอนสยาม"],
   khaosan: ["ข้าวสาร"],
 };
+
+function linkAliasGroup(map: Map<string, Set<string>>, terms: string[]) {
+  for (const a of terms) {
+    if (!a) continue;
+    const set = map.get(a) ?? new Set<string>();
+    for (const b of terms) if (b && b !== a) set.add(b);
+    map.set(a, set);
+  }
+}
+
+const aliasExpansions = new Map<string, Set<string>>();
+for (const [key, values] of Object.entries(ALIASES)) {
+  // Every term in a group is equivalent to every other (bkk <->
+  // suvarnabhumi <-> สุวรรณภูมิ), not just key -> values.
+  linkAliasGroup(
+    aliasExpansions,
+    [normalize(key), ...values.map(normalize)],
+  );
+}
 
 interface IndexedPlace {
   place: LocalPlace;
@@ -63,10 +87,25 @@ const index: IndexedPlace[] = rawPlaces
       typeof p.lon === "number",
   )
   .map((place) => {
-    const direct = [place.name, place.nameTh].filter((n): n is string => typeof n === "string" && n.length > 0);
+    const names = new Map<string, boolean>();
+    const add = (text: unknown, alias: boolean) => {
+      if (typeof text !== "string") return;
+      const normalized = normalize(text);
+      // A direct name wins over the same text appearing as an alias.
+      if (!normalized || (alias && names.has(normalized)) || (!alias && names.get(normalized) === false)) return;
+      if (!alias || !names.has(normalized)) names.set(normalized, alias);
+    };
+    add(place.name, false);
+    add(place.nameTh, false);
+    add(place.nameEn, false);
+    // Places without nameTh still search by their English name (above) and
+    // any aliases recorded in the source data.
+    if (Array.isArray(place.aliases)) {
+      for (const alias of place.aliases) add(alias, true);
+    }
     return {
       place,
-      names: direct.map((text) => ({ text: normalize(text), alias: false })),
+      names: [...names].map(([text, alias]) => ({ text, alias })),
     };
   });
 
@@ -79,14 +118,19 @@ function queryTerms(query: string): { text: string; alias: boolean }[] {
     .filter(Boolean);
   const whole = tokens.join("");
   const terms = new Map<string, boolean>();
-  if (whole) terms.set(whole, false);
+  const addTerm = (text: string, alias: boolean) => {
+    if (!text) return;
+    if (!alias || !terms.has(text)) terms.set(text, alias);
+  };
+  if (whole) addTerm(whole, false);
   for (const token of tokens) {
-    if (token) terms.set(token, false);
-    for (const alias of ALIASES[token] ?? []) terms.set(normalize(alias), true);
+    if (!token) continue;
+    addTerm(token, false);
+    for (const alias of aliasExpansions.get(token) ?? []) addTerm(alias, true);
   }
   // "icon siam" normalises to "iconsiam", which is an alias key of its own.
   if (whole) {
-    for (const alias of ALIASES[whole] ?? []) terms.set(normalize(alias), true);
+    for (const alias of aliasExpansions.get(whole) ?? []) addTerm(alias, true);
   }
   return [...terms].map(([text, alias]) => ({ text, alias }));
 }
@@ -102,6 +146,7 @@ function matchScore(names: IndexedPlace["names"], terms: { text: string; alias: 
       else if (name.text.includes(term.text)) score = 2;
       else continue;
       // An alias hit still ranks below a direct hit of the same quality.
+      if (name.alias) score += 1;
       if (term.alias) score += 2;
       if (best === null || score < best) best = score;
     }
@@ -129,11 +174,12 @@ export function placeKindLabel(kind: string, lang: "en" | "th" = "en"): string {
 function toPlace(place: LocalPlace, lang: "en" | "th" = "en"): Place {
   const station = stationsByCode.get(place.stationCode);
   const kind = typeof place.kind === "string" ? placeKindLabel(place.kind, lang) : "";
+  const name = lang === "th" ? place.nameTh || place.nameEn || place.name : place.nameEn || place.name;
   return {
     // The prefix keeps bundled ids apart from Google's, both in recents and
     // when the two result groups are merged.
     id: `local:${place.id}`,
-    name: place.name,
+    name,
     detail: station ? `Near ${station.nameEn}` : kind,
     kind,
     lat: place.lat,

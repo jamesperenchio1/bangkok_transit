@@ -74,6 +74,68 @@ test.describe("navigation and search", () => {
     await expect(page.getByRole("option", { name: /Siam/ }).first()).toBeVisible();
   });
 
+  test("search finds bundled places by Thai and English names", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await page.getByRole("combobox").fill("สยามพารากอน");
+    await expect(page.getByRole("option", { name: /Siam Paragon/ }).first()).toBeVisible();
+    await page.getByRole("combobox").fill("siam paragon");
+    await expect(page.getByRole("option", { name: /Siam Paragon/ }).first()).toBeVisible();
+  });
+
+  test("malformed recents storage is sanitised without crashing", async ({ page }) => {
+    await page.goto("/");
+    // Valid JSON that is not an array used to throw while rendering/opening.
+    await page.evaluate(() => localStorage.setItem("bts:search-recents:v1", JSON.stringify({ not: "an array" })));
+    await page.reload();
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await expect(page.getByText("Recent")).toHaveCount(0);
+
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "bts:search-recents:v1",
+        JSON.stringify([
+          null,
+          "junk",
+          { kind: "station", code: "NOT_A_STATION" },
+          { kind: "place", place: { id: "places/google-legacy", name: "Google Legacy" } },
+          { kind: "station", code: "CEN" },
+          {
+            kind: "place",
+            place: {
+              id: "local:osm-way-25505429",
+              name: "Emporium",
+              detail: "Near E5",
+              kind: "Shopping mall",
+              lat: 13.7300757,
+              lon: 100.5688421,
+            },
+          },
+        ]),
+      ),
+    );
+    await page.reload();
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await expect(page.getByText("Recent")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Emporium/ })).toBeVisible();
+    await expect(page.getByText("Google Legacy")).toHaveCount(0);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("bts:search-recents:v1") ?? "null"));
+    expect(stored).toEqual([
+      { kind: "station", code: "CEN" },
+      {
+        kind: "place",
+        place: {
+          id: "local:osm-way-25505429",
+          name: "Emporium",
+          detail: "Near E5",
+          kind: "Shopping mall",
+          lat: 13.7300757,
+          lon: 100.5688421,
+        },
+      },
+    ]);
+  });
+
   test("search picks the highlighted result with the keyboard", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "Search stations" }).click();
@@ -124,6 +186,9 @@ test.describe("location denied", () => {
   test("says so, and the rest of the app still works", async ({ page }) => {
     await serveArrivals(page, liveDocument);
     await page.goto("/");
+    // Location is user-initiated: opening the map must not prompt for it.
+    await expect(page.getByText(/Location access denied/)).toHaveCount(0);
+    await page.getByRole("button", { name: /Use my location|Center on my location/ }).click();
     await expect(page.getByText(/Location access denied/)).toBeVisible();
     await expect(page.getByRole("button", { name: /Nearest:/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Search stations" }).click();

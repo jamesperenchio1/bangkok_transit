@@ -104,4 +104,42 @@ test.describe("place search", () => {
     // The browser logs the aborted request itself; that is the scenario.
     forgiveNetworkErrors(problems);
   });
+
+  test("keeps Google results out of persisted recents, while bundled places may persist", async ({ page }) => {
+    const googleOnly = {
+      id: "places/google-only-recent",
+      displayName: { text: "ZZ Google Only Place" },
+      formattedAddress: "1 Somewhere, Bangkok",
+      location: { latitude: 13.74, longitude: 100.53 },
+      types: ["shopping_mall"],
+      primaryTypeDisplayName: { text: "Shopping mall" },
+    };
+    await servePlaces(page, [googleOnly]);
+    await page.goto("/");
+    await mapReady(page);
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await page.getByRole("combobox").fill("zzgoogle");
+    await page.getByRole("option", { name: /ZZ Google Only Place/ }).click();
+
+    // Never written to localStorage, even though it is shown as a recent in memory.
+    const storedAfterGoogle = await page.evaluate(() => localStorage.getItem("bts:search-recents:v1"));
+    expect(storedAfterGoogle ?? "").not.toContain("ZZ Google Only Place");
+    expect(storedAfterGoogle ?? "").not.toContain("places/google-only-recent");
+
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await expect(page.getByText("Recent")).toBeVisible();
+    await expect(page.getByRole("button", { name: /ZZ Google Only Place/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // After a reload the Google recent is gone; a bundled local place stays.
+    await page.reload();
+    await mapReady(page);
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await expect(page.getByText("ZZ Google Only Place")).toHaveCount(0);
+    await page.getByRole("combobox").fill("emporium");
+    await page.getByRole("option", { name: /Emporium/ }).first().click();
+    const storedAfterLocal = await page.evaluate(() => localStorage.getItem("bts:search-recents:v1") ?? "");
+    expect(storedAfterLocal).toContain("local:");
+    expect(storedAfterLocal).not.toContain("ZZ Google Only Place");
+  });
 });
