@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, liveDocument, serveArrivals, test } from "./fixtures";
+import { expect, forgiveNetworkErrors, liveDocument, serveArrivals, test } from "./fixtures";
 
 /**
  * The V2 preview is deliberately separate from the classic app: it runs the
@@ -191,6 +191,28 @@ test.describe("V2 journey-first preview", () => {
     await expect(card.getByRole("heading", { name: "Chatuchak Park" })).toBeVisible();
     await expect(card.getByText("No live data for this line")).toBeVisible();
     await expect(card.locator(".v2-live-pill")).toHaveCount(0);
+  });
+
+  test("V2 opens offline after one visit and can still reach a lazy screen", async ({ page, context, problems }) => {
+    await page.goto("/v2");
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    // The first load installs the worker; one controlled visit populates the
+    // bounded runtime page chunk cache.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+    const cutAt = problems.length;
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    await expect(page.getByText("Offline — routes, fares and saved trips still work.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete saved data", exact: true })).toBeVisible();
+    forgiveNetworkErrors(problems, cutAt);
   });
 
   test("Settings deletes only this app's saved V2 data after confirmation", async ({ page }) => {
