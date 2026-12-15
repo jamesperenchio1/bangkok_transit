@@ -1,18 +1,40 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { ArrowLeft, Bookmark, Compass, House, Settings, WifiOff } from "lucide-react";
 import { restoreLang, useLangStore, useT } from "@/lib/i18n";
 import { restoreSettings, useSettingsStore } from "@/lib/settings-store";
 import { useNow } from "@/lib/use-now";
-import { ActiveJourneyView, type ActiveViewModel } from "./ActiveJourneyView";
+import type { ActiveViewModel } from "./ActiveJourneyView";
 import { Dialog } from "./Dialog";
-import { ExploreView } from "./ExploreView";
 import { HomeView, type HomeActiveSummary } from "./HomeView";
-import { PlanView } from "./PlanView";
-import { RouteDetailView } from "./RouteDetailView";
-import { SavedView } from "./SavedView";
-import { SettingsView } from "./SettingsView";
+
+// Home is the first paint. Everything reachable from it loads on demand so
+// opening /v2 does not ship the planner, journey, map, saved and settings
+// screens before the rider has asked for any of them.
+function ViewLoading() {
+  return <div className="v2-view" aria-busy="true" />;
+}
+
+const ActiveJourneyView = dynamic(() => import("./ActiveJourneyView").then((m) => m.ActiveJourneyView), {
+  loading: ViewLoading,
+});
+const ExploreView = dynamic(() => import("./ExploreView").then((m) => m.ExploreView), {
+  loading: ViewLoading,
+});
+const PlanView = dynamic(() => import("./PlanView").then((m) => m.PlanView), {
+  loading: ViewLoading,
+});
+const RouteDetailView = dynamic(() => import("./RouteDetailView").then((m) => m.RouteDetailView), {
+  loading: ViewLoading,
+});
+const SavedView = dynamic(() => import("./SavedView").then((m) => m.SavedView), {
+  loading: ViewLoading,
+});
+const SettingsView = dynamic(() => import("./SettingsView").then((m) => m.SettingsView), {
+  loading: ViewLoading,
+});
 import { buildTripPlans, journeyProgress, resolveActiveOption, type TripPlanResult } from "./journey";
 import { stringsFor } from "./strings";
 import {
