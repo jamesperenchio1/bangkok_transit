@@ -46,7 +46,9 @@ describe("nextIntervalMs", () => {
 
   it("polls on the slow daytime cadence, and sleeps to the first train at night", () => {
     expect(nextIntervalMs(bangkok(9), healthy)).toBe(ACTIVE_INTERVAL_MS);
-    expect(ACTIVE_INTERVAL_MS).toBeGreaterThanOrEqual(90_000);
+    // 45 s per half-network keeps every station under 90 s while staying
+    // well inside the relay's 120 requests/min.
+    expect(ACTIVE_INTERVAL_MS).toBeGreaterThanOrEqual(45_000);
     // Nothing is running between 01:15 and 04:45, so there is nothing to ask:
     // one alarm, hours away, at the moment the service resumes.
     expect(nextIntervalMs(bangkok(3), healthy)).toBe(msUntilQuietEnd(bangkok(3)));

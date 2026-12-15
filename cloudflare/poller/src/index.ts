@@ -147,7 +147,10 @@ export class ArrivalsPoller extends DurableObject<Env> {
     }
     // Re-armed even when a poll fails, so one bad cycle never stops the chain.
     const health = this.health ?? initialHealth(started);
-    await this.ctx.storage.setAlarm(started + nextIntervalMs(started, health));
+    // Schedule from completion, not from the start: a poll that outlives the
+    // interval must not leave an alarm already in the past.
+    const finished = Date.now();
+    await this.ctx.storage.setAlarm(finished + nextIntervalMs(finished, health));
   }
 
   private async loadHealth(now: number): Promise<Health> {
@@ -265,7 +268,7 @@ export class ArrivalsPoller extends DurableObject<Env> {
     const report: PollReport = {
       at: new Date(now).toISOString(),
       ms: now - startedAt,
-      polled: codes.length,
+      polled: attempted.length,
       ok,
       failed,
       // Tell clients how often any one station actually gets a new reading:

@@ -79,6 +79,7 @@ export interface GoogleTransitMapProps {
   /** Route preferences, so a place card picks its station the same way the route does. */
   pathOptions?: PathOptions;
   userPosition: GeoPosition | null;
+  onRequestLocation?: () => void;
   focusStation: Station | null;
   focusPlace: Place | null;
   sheetOpen: boolean;
@@ -172,6 +173,7 @@ export function GoogleTransitMap({
   firstWalk,
   pathOptions,
   userPosition,
+  onRequestLocation,
   focusStation,
   focusPlace,
   sheetOpen,
@@ -631,7 +633,9 @@ export function GoogleTransitMap({
       if ((map.getZoom() ?? 0) > cap) map.setZoom(cap);
     });
     return () => listener.remove();
-  }, [ready, path, finalWalk, firstWalk, sheetOpen]);
+    // Walking geometry arriving later must not refit and interrupt exploration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, path, sheetOpen]);
 
   // ---- Stations: dots, tap targets and names -------------------------------
 
@@ -812,7 +816,7 @@ export function GoogleTransitMap({
 
   // "Follow me": keep the map centred on the rider; dragging the map turns it off.
   useEffect(() => {
-    if (!ready || !userPosition || !followMe || movingRef.current) return;
+    if (!ready || !userPosition || !followMe) return;
     moveTo({ lat: userPosition.lat, lng: userPosition.lon });
     // moveTo reads only refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1096,6 +1100,7 @@ export function GoogleTransitMap({
       {settings.locateButton && (
         <LocateButton
           position={userPosition}
+          onRequest={onRequestLocation ?? (() => {})}
           onLocate={(p) => {
             const map = mapRef.current;
             if (!map) return;

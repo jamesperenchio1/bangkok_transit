@@ -77,7 +77,10 @@ const serwist = new Serwist({
   // No `message` listener is needed for that: with skipWaiting false,
   // Serwist's own constructor registers one that calls self.skipWaiting() on
   // `{ type: "SKIP_WAITING" }` (node_modules/serwist -> Serwist).
-  navigationPreload: true,
+  // The precached shell is the fastest and most reliable first response on a
+  // weak connection. Navigation preload made the strategy wait on the network
+  // first, so a hanging request defeated the cache.
+  navigationPreload: false,
   runtimeCaching: [liveArrivals, googleMaps, openFreeMapCache, ...defaultCache],
 });
 

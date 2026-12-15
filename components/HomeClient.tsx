@@ -170,7 +170,8 @@ export function HomeClient({
     });
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [start?.code, destination?.code]);
-  const { position, settled, error: geoError } = useGeolocation();
+  const [locationRequested, setLocationRequested] = useState(false);
+  const { position, settled, error: geoError } = useGeolocation(locationRequested);
   const { lang, t } = useT();
 
   useEffect(() => {
@@ -356,22 +357,41 @@ export function HomeClient({
     return { ...finalWalk, path: walkingRoute.path, meters: walkingRoute.meters, minutes: walkingRoute.minutes };
   }, [finalWalk, walkingRoute]);
   const firstWalk = useMemo<FinalWalk | null>(() => {
-    if (!start || !position || startPlace) return null;
-    const meters = haversineMeters([start.lat, start.lon], [position.lat, position.lon]);
+    if (!start) return null;
+    // A searched place used as the origin has its own walk to the station.
+    // Dropping it made the trip appear to start at the station instead.
+    if (startPlace) {
+      const meters = haversineMeters([start.lat, start.lon], [startPlace.lat, startPlace.lon]);
+      return {
+        from: { lat: startPlace.lat, lon: startPlace.lon },
+        to: { lat: start.lat, lon: start.lon },
+        meters,
+        minutes: walkEstimate(meters, walkSpeed),
+        name: startPlace.name,
+      };
+    }
+    // Use the settled fix: raw jitter must not rebuild the route and re-fit
+    // the camera on every GPS tick.
+    if (!settled) return null;
+    const meters = haversineMeters([start.lat, start.lon], [settled.lat, settled.lon]);
     if (meters > 1500) return null;
     return {
-      from: { lat: position.lat, lon: position.lon },
+      from: { lat: settled.lat, lon: settled.lon },
       to: { lat: start.lat, lon: start.lon },
       meters,
       minutes: walkEstimate(meters, walkSpeed),
       name: stationName(start, lang),
     };
-  }, [start, position, startPlace, walkSpeed, lang]);
+  }, [start, settled, startPlace, walkSpeed, lang]);
   // Door-to-door time now includes the wait for the first train (live when
   // BTS data is fresh, otherwise half the line's headway). Same helper as
   // the route sheet, so the header and the sheet cannot disagree.
   const firstLeg = path ? firstRideLeg(path) : null;
-  const firstArrivals = useArrivals(firstLeg?.station.code ?? null);
+  const firstLegIndex = path && firstLeg ? path.legs.indexOf(firstLeg) : -1;
+  // The wait is at the stop (or after the walk) where the first train is
+  // boarded, not the stop where the ride leg ends.
+  const boardingCode = firstLegIndex > 0 ? path?.legs[firstLegIndex - 1]?.station.code : firstLeg?.station.code;
+  const firstArrivals = useArrivals(boardingCode ?? null);
   const timing = path ? tripTiming(path, firstArrivals.data, firstArrivals.now) : null;
   // Walk estimates are fractional; riders read whole minutes.
   const totalMinutes = Math.round((timing?.minutes ?? path?.minutes ?? 0) + (shownFinalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0));
@@ -457,7 +477,7 @@ export function HomeClient({
   const startCode = start?.code ?? null;
   const destinationCode = destination?.code ?? null;
   const hasRoute = start !== null && destination !== null;
-  const stopAlert = useStopAlert(path, settled);
+  const stopAlert = useStopAlert(path, settled, () => setLocationRequested(true));
 
   const subtitle = !start && !destination
     ? t.hintIdle
@@ -475,80 +495,86 @@ export function HomeClient({
       >
         {t.skipToMap}
       </a>
-      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-neutral-200 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
-        <div className="min-w-0 flex-1 px-1">
-          <h1 className="truncate text-[15px] font-semibold leading-tight">{t.appTitle}</h1>
-          {hasRoute && start && destination ? (
-            <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
-              <span lang={lang} title={stationName(start, lang)}>{stationName(start, lang)}</span>
-              <span aria-hidden="true"> → </span>
-              <span lang={lang} title={stationName(destination, lang)}>{stationName(destination, lang)}</span>
-              {path && <span> · {t.aboutMinutes(totalMinutes)}</span>}
-              {path && fareLine && <span data-testid="header-fare"> · {fareLine}</span>}
-            </p>
-          ) : start || destination ? (
-            <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
-              {start && !destination ? (
-                <>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.start}:</span>{" "}
-                  <span lang={lang}>{stationName(start, lang)}</span>
-                  <span> · {t.hintStartSet}</span>
-                </>
-              ) : (
-                <>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.destination}:</span>{" "}
-                  <span lang={lang}>{stationName(destination!, lang)}</span>
-                  <span> · {t.hintDestSet}</span>
-                </>
+      <header className="shrink-0 border-b border-neutral-200 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
+        <div className="flex min-h-14 items-center gap-1">
+          <div className="min-w-0 flex-1 px-1">
+            <h1 className="truncate text-[15px] font-semibold leading-tight">{t.appTitle}</h1>
+            {!hasRoute && (start || destination) && (
+              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
+                {start && !destination ? (
+                  <>
+                    <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.start}:</span>{" "}
+                    <span lang={lang}>{stationName(start, lang)}</span>
+                    <span> · {t.hintStartSet}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.destination}:</span>{" "}
+                    <span lang={lang}>{stationName(destination!, lang)}</span>
+                    <span> · {t.hintDestSet}</span>
+                  </>
+                )}
+              </p>
+            )}
+            {!hasRoute && !start && !destination && !compactHeader && (
+              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">{subtitle}</p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <LangToggle />
+            <ReportIssue
+              trigger="header"
+              context={{
+                lang,
+                mapProvider: loadedMap,
+                startCode: start?.code ?? null,
+                destinationCode: destination?.code ?? null,
+                focusStationCode: focusStation?.code ?? null,
+                routeMinutes: path ? totalMinutes : null,
+                routeChanges: path?.changes ?? null,
+              }}
+            />
+            <StationSearch
+              onSelectStation={handleSearchSelect}
+              onSelectPlace={handlePlaceSelect}
+              closeSignal={closeSearch}
+            />
+            <SettingsMenu />
+          </div>
+        </div>
+        {hasRoute && start && destination && (
+          <div className="flex items-center gap-1 pb-1.5">
+            <p className="min-w-0 flex-1 px-1 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
+              <span className="block truncate" title={`${stationName(start, lang)} → ${stationName(destination, lang)}`}>
+                <span lang={lang}>{stationName(start, lang)}</span>
+                <span aria-hidden="true"> → </span>
+                <span lang={lang}>{stationName(destination, lang)}</span>
+              </span>
+              {path && (
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.aboutMinutes(totalMinutes)}</span>
+                  {fareLine && <span data-testid="header-fare">{fareLine}</span>}
+                </span>
               )}
             </p>
-          ) : (
-            !compactHeader && (
-              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">{subtitle}</p>
-            )
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {hasRoute && (
             <button
               onClick={swapRoute}
               aria-label={t.swap}
               title={t.swap}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
             >
               <ArrowLeftRight size={16} aria-hidden="true" />
             </button>
-          )}
-          {hasRoute && (
             <button
               onClick={clearRoute}
               aria-label={t.clear}
               title={t.clear}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
             >
               <X size={16} aria-hidden="true" />
             </button>
-          )}
-          <LangToggle />
-          <ReportIssue
-            trigger="header"
-            context={{
-              lang,
-              mapProvider: loadedMap,
-              startCode: start?.code ?? null,
-              destinationCode: destination?.code ?? null,
-              focusStationCode: focusStation?.code ?? null,
-              routeMinutes: path ? totalMinutes : null,
-              routeChanges: path?.changes ?? null,
-            }}
-          />
-          <StationSearch
-            onSelectStation={handleSearchSelect}
-            onSelectPlace={handlePlaceSelect}
-            closeSignal={closeSearch}
-          />
-          <SettingsMenu />
-        </div>
+          </div>
+        )}
       </header>
       {/* Operator line colours as a hairline under the header: brand, not data. */}
       <div
@@ -629,6 +655,7 @@ export function HomeClient({
             firstWalk={firstWalk}
             pathOptions={routeOptions}
             userPosition={position}
+            onRequestLocation={() => setLocationRequested(true)}
             focusStation={focusStation}
             focusPlace={focusPlace}
             sheetOpen={sheetOpen && hasRoute}
@@ -648,6 +675,7 @@ export function HomeClient({
             firstWalk={firstWalk}
             pathOptions={routeOptions}
             userPosition={position}
+            onRequestLocation={() => setLocationRequested(true)}
             focusStation={focusStation}
             focusPlace={focusPlace}
             sheetOpen={sheetOpen && hasRoute}

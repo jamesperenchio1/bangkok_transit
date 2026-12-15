@@ -171,6 +171,7 @@ export interface TransitMapProps {
   /** Route preferences, so a place card picks its station the same way the route does. */
   pathOptions?: PathOptions;
   userPosition: GeoPosition | null;
+  onRequestLocation?: () => void;
   /** Set (e.g. from a search result) to fly the map to a station on demand. */
   focusStation: Station | null;
   /** Set (from a place search result) to show a place and its nearest station. */
@@ -334,6 +335,7 @@ export function TransitMap({
   firstWalk,
   pathOptions,
   userPosition,
+  onRequestLocation,
   focusStation,
   focusPlace,
   sheetOpen,
@@ -999,7 +1001,10 @@ export function TransitMap({
     };
     if (loadedRef.current) apply();
     else map.once("style.load", apply);
-  }, [path, finalWalk, firstWalk, sheetOpen]);
+    // Walking geometry can arrive after the route is shown. Updating the line
+    // must not pull the camera back from where the rider has panned.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, sheetOpen]);
 
   // Station marker styling (start/destination/on-path/dimmed).
   useEffect(() => {
@@ -1102,7 +1107,7 @@ export function TransitMap({
     const map = mapRef.current;
     // Not while the camera is already travelling (a route fit, a station
     // pick): the next GPS fix must not cancel it.
-    if (!map || !userPosition || !settings.followMe || map.isMoving()) return;
+    if (!map || !userPosition || !settings.followMe) return;
     map.easeTo({ center: [userPosition.lon, userPosition.lat], duration: motionMs(500) });
   }, [userPosition, settings.followMe]);
 
@@ -1158,6 +1163,7 @@ export function TransitMap({
       {settings.locateButton && (
         <LocateButton
           position={userPosition}
+          onRequest={onRequestLocation ?? (() => {})}
           onLocate={(p) => {
             const map = mapRef.current;
             if (!map) return;

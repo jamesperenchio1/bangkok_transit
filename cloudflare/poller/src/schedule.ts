@@ -15,11 +15,11 @@ export const DOCUMENT_KEY = "arrivals.json";
  * Alarm cadence while trains run. This was 10s while the upstream was cheap
  * to reach directly from Cloudflare; since 2026-12-12 the calls go through a
  * relay on a home line (see server/relay), so the cadence is deliberately
- * slow: an alarm refreshes half the stations, i.e. every station every ~3
- * minutes. Shorter would gain little — a BTS train takes 3-5 minutes to
- * arrive anyway — and cost the upstream and the relay real traffic.
+ * slow: an alarm refreshes half the stations, so every station is refreshed
+ * about every 90 seconds. That keeps countdowns useful when trains are only a
+ * few minutes apart while staying well inside the relay's 120 requests/min.
  */
-export const ACTIVE_INTERVAL_MS = 90_000;
+export const ACTIVE_INTERVAL_MS = 45_000;
 /**
  * BTS runs roughly 05:15-00:30 Bangkok time, so between these minutes (local)
  * the poller does not call the upstream at all: the trains are parked, and the

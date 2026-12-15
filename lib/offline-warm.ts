@@ -109,7 +109,11 @@ export function warmMode({ dataSaver, onLine, connection }: WarmEnvironment): Wa
   if (dataSaver || !onLine || connection?.saveData) return "skip";
   // A slow link: not now. It will be tried again on a later visit.
   if (connection?.effectiveType && connection.effectiveType !== "4g") return "skip";
-  return connection?.type === "cellular" ? "overview" : "full";
+  // Browsers without the Network Information API (notably Safari) cannot tell
+  // us whether this is cellular. Download the overview automatically and let
+  // the rider opt into the full street-level set.
+  if (!connection) return "overview";
+  return connection.type === "cellular" ? "overview" : "full";
 }
 
 /**
