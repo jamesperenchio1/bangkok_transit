@@ -3,7 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
 import { LocateButton } from "@/components/LocateButton";
 import { stations, type LineKey, type Station } from "@/data/stations";
 import {
@@ -29,7 +29,7 @@ import {
   stationVisuals,
   tripEnd,
 } from "@/lib/map-data";
-import { markMapPainted } from "@/lib/map-ready";
+import { claimContextLossReload, markMapPainted, resetMapPainted } from "@/lib/map-ready";
 import type { GeoPosition } from "@/lib/use-geolocation";
 import type { PathOptions, PathResult } from "@/lib/transit-graph";
 import type { FinalWalk } from "@/lib/place-station";
@@ -87,9 +87,7 @@ const DROPPED_STYLE_LAYERS = new Set(["poi_transit", "building-3d", "poi_r20", "
 // The basemap labels places in both scripts at once ("Phetchaburi
 // เพชรบุรี"); every layer that does so references `name:latin`. Those get
 // swapped for a single-language field matching the EN/TH toggle; their ids
-// are recorded so the toggle can find them again after the swap.
-const basemapLabelLayers = new Set<string>();
-
+// are recorded on StyleState so the toggle can find them again after the swap.
 function isBilingualLabel(layer: maplibregl.LayerSpecification): boolean {
   return layer.type === "symbol" && JSON.stringify(layer.layout?.["text-field"] ?? "").includes("name:latin");
 }
@@ -100,30 +98,39 @@ function basemapLabelField(lang: Lang): maplibregl.ExpressionSpecification {
     : ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]];
 }
 
-// The basemap's icon sprite (road shields, POI icons), held back from the style
-// and attached once our network is on screen - see `deferSprite` below.
-let deferredSprite: maplibregl.SpriteSpecification | undefined;
+// Per-map style scratch state. Kept on the component instance rather than at
+// module scope so a remount or provider switch starts clean and a late style
+// event from an old map cannot leak its sprite or label layer ids into a new
+// one.
+interface StyleState {
+  // The basemap's icon sprite (road shields, POI icons), held back from the
+  // style and attached once our network is on screen - see `deferSprite` below.
+  deferredSprite: maplibregl.SpriteSpecification | undefined;
+  basemapLabelLayers: Set<string>;
+}
 
-function transformStyle(
-  _previous: maplibregl.StyleSpecification | undefined,
-  next: maplibregl.StyleSpecification,
-): maplibregl.StyleSpecification {
-  const lang = useLangStore.getState().lang;
-  // Taken out of the style so MapLibre doesn't fetch the 117 KB sprite image
-  // alongside the files the first draw needs; on a slow link that download
-  // costs the network ~0.6 s (4G) to ~2 s (3G) of bandwidth. It arrives after
-  // the first draw instead, and the basemap's icons appear a moment later.
-  const { sprite, ...style } = next;
-  if (sprite) deferredSprite = sprite;
-  return {
-    ...style,
-    layers: next.layers
-      .filter((layer) => !DROPPED_STYLE_LAYERS.has(layer.id))
-      .map((layer) => {
-        if (!isBilingualLabel(layer) || layer.type !== "symbol") return layer;
-        basemapLabelLayers.add(layer.id);
-        return { ...layer, layout: { ...layer.layout, "text-field": basemapLabelField(lang) } };
-      }),
+function createStyleTransform(state: StyleState) {
+  return function transformStyle(
+    _previous: maplibregl.StyleSpecification | undefined,
+    next: maplibregl.StyleSpecification,
+  ): maplibregl.StyleSpecification {
+    const lang = useLangStore.getState().lang;
+    // Taken out of the style so MapLibre doesn't fetch the 117 KB sprite image
+    // alongside the files the first draw needs; on a slow link that download
+    // costs the network ~0.6 s (4G) to ~2 s (3G) of bandwidth. It arrives after
+    // the first draw instead, and the basemap's icons appear a moment later.
+    const { sprite, ...style } = next;
+    if (sprite) state.deferredSprite = sprite;
+    return {
+      ...style,
+      layers: next.layers
+        .filter((layer) => !DROPPED_STYLE_LAYERS.has(layer.id))
+        .map((layer) => {
+          if (!isBilingualLabel(layer) || layer.type !== "symbol") return layer;
+          state.basemapLabelLayers.add(layer.id);
+          return { ...layer, layout: { ...layer.layout, "text-field": basemapLabelField(lang) } };
+        }),
+    };
   };
 }
 
@@ -150,6 +157,12 @@ function stationLabelField(lang: Lang, codes = true, both = false): maplibregl.E
 // and no error ever surfaces. Point it at a plain static copy instead (see
 // scripts/copy-maplibre-worker.mjs, run on every `npm install`).
 maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
+
+interface MapPopupEntry {
+  popup: maplibregl.Popup;
+  render: () => void;
+  unmount: () => void;
+}
 
 export interface TransitMapProps {
   onSelectStation: (station: Station) => void;
@@ -351,12 +364,14 @@ export function TransitMap({
   }, [onLoad]);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const geometryRef = useRef<LineSegments | null>(null);
+  const styleStateRef = useRef<StyleState>({ deferredSprite: undefined, basemapLabelLayers: new Set<string>() });
   const stopTrainsRef = useRef<(() => void) | null>(null);
   const stopGeometryRef = useRef<(() => void) | null>(null);
   const dimmedRef = useRef(false);
   // The hops the planned route rides, for the trains layer (null: no route).
   const routeHopsRef = useRef<Set<string> | null>(null);
-  const popupsRef = useRef(new Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>());
+  const popupsRef = useRef(new Map<string, MapPopupEntry>());
+  const [mapStatus, setMapStatus] = useState<"ok" | "recovering" | "unavailable">("ok");
 
   const pathCodes = useMemo(
     () => new Set(path?.legs.map((leg) => leg.station.code) ?? []),
@@ -418,6 +433,14 @@ export function TransitMap({
   // dev double-mount.
   useEffect(() => {
     if (!containerRef.current) return;
+    // This map owns the readiness latch from now on; don't let a previous
+    // map's painted state (or its late events) answer for this one.
+    resetMapPainted();
+    setMapStatus("ok");
+    const styleState = styleStateRef.current;
+    styleState.deferredSprite = undefined;
+    styleState.basemapLabelLayers.clear();
+    const transformStyle = createStyleTransform(styleState);
     const popups = popupsRef.current;
     // The style the map starts on. Read from the store here (not from render
     // state): the map is created once, and saved settings arrive around the
@@ -453,7 +476,7 @@ export function TransitMap({
     // A theme switch, from the effect below. Nothing is animated: setStyle has
     // no transition, which is what reduced-motion users want anyway.
     switchStyleRef.current = (nextDark: boolean) => {
-      deferredSprite = undefined;
+      styleState.deferredSprite = undefined;
       applyStyle(mapStyleUrl(nextDark));
     };
     applyStyle(mapStyleUrl(startDark));
@@ -466,12 +489,49 @@ export function TransitMap({
       const failed = (e.error as { url?: string } | undefined)?.url;
       if (!requestedStyle || !failed?.startsWith(requestedStyle)) return;
       requestedStyle = null;
-      deferredSprite = undefined;
+      styleState.deferredSprite = undefined;
       map.setStyle(fallbackStyle(darkRef.current));
     });
     // Exposed for debugging and the e2e suite, which asserts on rendered
     // features rather than pixels.
     (window as { __map?: maplibregl.Map }).__map = map;
+
+    // WebGL context loss. MapLibre restores its own style if the browser gives
+    // the context back; show a visible state meanwhile, and if it does not come
+    // back reload the page once (capped in lib/map-ready.ts) rather than
+    // leaving a blank canvas or looping forever.
+    let contextRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearContextRecoveryTimer = () => {
+      if (contextRecoveryTimer !== null) {
+        clearTimeout(contextRecoveryTimer);
+        contextRecoveryTimer = null;
+      }
+    };
+    const onContextLost = () => {
+      if (mapRef.current !== map) return;
+      setMapStatus("recovering");
+      clearContextRecoveryTimer();
+      contextRecoveryTimer = setTimeout(() => {
+        contextRecoveryTimer = null;
+        if (mapRef.current !== map) return;
+        if (claimContextLossReload()) {
+          try {
+            window.location.reload();
+            return;
+          } catch {
+            // Fall through to the visible unavailable state.
+          }
+        }
+        setMapStatus("unavailable");
+      }, 4_000);
+    };
+    const onContextRestored = () => {
+      if (mapRef.current !== map) return;
+      clearContextRecoveryTimer();
+      setMapStatus("ok");
+    };
+    map.on("webglcontextlost", onContextLost);
+    map.on("webglcontextrestored", onContextRestored);
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
     map.on("dragstart", (e: { originalEvent?: unknown }) => {
@@ -577,14 +637,15 @@ export function TransitMap({
       // their source to finish loading, then for the next frame to render. A
       // style switch holds the sprite back again (see transformStyle), so this
       // is registered for every style, not just the first.
-      if (deferredSprite) {
+      const sprite = styleState.deferredSprite;
+      if (sprite) {
         const deferSprite = (e: maplibregl.MapSourceDataEvent) => {
           if (e.sourceId !== STATIONS_SOURCE || !e.isSourceLoaded) return;
           map.off("sourcedata", deferSprite);
           map.once("render", () => {
-            if (mapRef.current !== map || !deferredSprite) return;
-            if (typeof deferredSprite === "string") map.setSprite(deferredSprite);
-            else for (const { id, url } of deferredSprite) map.addSprite(id, url);
+            if (mapRef.current !== map || styleState.deferredSprite !== sprite) return;
+            if (typeof sprite === "string") map.setSprite(sprite);
+            else for (const { id, url } of sprite) map.addSprite(id, url);
           });
         };
         map.on("sourcedata", deferSprite);
@@ -841,6 +902,7 @@ export function TransitMap({
       // offline-map download - and the instant SVG can hand over to the map.
       // See lib/map-ready.ts.
       map.once("idle", () => {
+        if (mapRef.current !== map) return;
         markMapPainted();
         onLoadRef.current?.();
       });
@@ -848,20 +910,30 @@ export function TransitMap({
 
     return () => {
       switchStyleRef.current = null;
+      clearContextRecoveryTimer();
+      map.off("webglcontextlost", onContextLost);
+      map.off("webglcontextrestored", onContextRestored);
       stopTrainsRef.current?.();
       stopTrainsRef.current = null;
       stopGeometryRef.current?.();
       stopGeometryRef.current = null;
       resizeObserverRef.current?.disconnect();
       resizeObserverRef.current = null;
-      popups.forEach(({ popup, root }) => {
-        root.unmount();
+      popups.forEach(({ popup, unmount }) => {
+        // popup.remove() fires close, which defers unmount; call the guarded
+        // unmount ourselves so the root is torn down once, not twice.
         popup.remove();
+        unmount();
       });
       popups.clear();
       map.remove();
+      const debugWindow = window as { __map?: maplibregl.Map };
+      if (debugWindow.__map === map) delete debugWindow.__map;
       mapRef.current = null;
       loadedRef.current = false;
+      styleState.deferredSprite = undefined;
+      styleState.basemapLabelLayers.clear();
+      resetMapPainted();
     };
   }, []);
 
@@ -1034,7 +1106,7 @@ export function TransitMap({
       map.setPaintProperty(ROUTE_LAYER, "line-width", routeWidth);
       map.setPaintProperty(ROUTE_WALK_HALO_LAYER, "line-width", Math.max(5, routeWidth + 2));
       map.setPaintProperty(ROUTE_WALK_LAYER, "line-width", Math.max(2, routeWidth - 2));
-      for (const id of basemapLabelLayers) {
+      for (const id of styleStateRef.current.basemapLabelLayers) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", basemapLabels ? "visible" : "none");
       }
       for (const id of [GPS_RING_LAYER, GPS_RING_OUTLINE_LAYER, GPS_DOT_LAYER]) {
@@ -1078,7 +1150,7 @@ export function TransitMap({
     const apply = () => {
       const labelLang: Lang = labelLanguage === "ui" || labelLanguage === "both" ? lang : labelLanguage;
       map.setLayoutProperty(STATIONS_LABEL_LAYER, "text-field", stationLabelField(labelLang, labelCodes, labelLanguage === "both"));
-      for (const id of basemapLabelLayers) {
+      for (const id of styleStateRef.current.basemapLabelLayers) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "text-field", basemapLabelField(labelLang));
       }
     };
@@ -1160,6 +1232,28 @@ export function TransitMap({
   return (
     <div className={`relative h-full w-full ${settings.zoomButtons ? "" : "[&_.maplibregl-ctrl-top-left]:hidden"}`}>
       <div ref={containerRef} className="h-full w-full" />
+      {mapStatus !== "ok" && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-[1000] flex items-center justify-center bg-neutral-50/90 p-4 text-center text-sm text-neutral-800 dark:bg-neutral-950/90 dark:text-neutral-100"
+        >
+          {mapStatus === "recovering" ? (
+            "Map graphics interrupted — restoring…"
+          ) : (
+            <div className="flex max-w-xs flex-col items-center gap-3">
+              <p>Map graphics stopped responding. Reload to try again.</p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="min-h-11 rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-800 shadow-sm hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              >
+                Reload map
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {settings.locateButton && (
         <LocateButton
           position={userPosition}
@@ -1222,7 +1316,7 @@ function focusCamera(
 
 function openPopup(
   map: maplibregl.Map,
-  popupsRef: RefObject<Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>>,
+  popupsRef: RefObject<Map<string, MapPopupEntry>>,
   station: Station,
   latest: RefObject<{
     onSetStart: (s: Station) => void;
@@ -1266,11 +1360,17 @@ function openPopup(
     closeButton.focus({ preventScroll: true });
   }
 
+  let unmounted = false;
+  const unmount = () => {
+    if (unmounted) return;
+    unmounted = true;
+    root.unmount();
+  };
   popup.on("close", () => {
     // Deferred: a close can now be triggered from inside a React effect (the
     // focus effect replacing this card), where a synchronous unmount of
     // another root is unsafe.
-    queueMicrotask(() => root.unmount());
+    queueMicrotask(unmount);
     if (popupsRef.current.get(station.code)?.popup === popup) {
       popupsRef.current.delete(station.code);
     }
@@ -1296,7 +1396,7 @@ function openPopup(
       />,
     );
   };
-  popupsRef.current.set(station.code, { popup, root, render });
+  popupsRef.current.set(station.code, { popup, render, unmount });
   render();
 }
 
@@ -1304,7 +1404,7 @@ const PLACE_KEY = "__place";
 
 function openPlacePopup(
   map: maplibregl.Map,
-  popupsRef: RefObject<Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>>,
+  popupsRef: RefObject<Map<string, MapPopupEntry>>,
   place: Place,
   latest: RefObject<{
     onSetStart: (s: Station, place?: Place) => void;
@@ -1341,9 +1441,15 @@ function openPlacePopup(
     closeButton.focus({ preventScroll: true });
   }
 
+  let unmounted = false;
+  const unmount = () => {
+    if (unmounted) return;
+    unmounted = true;
+    root.unmount();
+  };
   popup.on("close", () => {
     marker.remove();
-    queueMicrotask(() => root.unmount());
+    queueMicrotask(unmount);
     if (popupsRef.current.get(PLACE_KEY)?.popup === popup) popupsRef.current.delete(PLACE_KEY);
   });
 
@@ -1364,6 +1470,6 @@ function openPlacePopup(
         }}
       />,
     );
-  popupsRef.current.set(PLACE_KEY, { popup, root, render });
+  popupsRef.current.set(PLACE_KEY, { popup, render, unmount });
   render();
 }

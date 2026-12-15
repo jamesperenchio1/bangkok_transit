@@ -21,7 +21,7 @@ import {
   type LineSegments,
 } from "@/lib/line-geometry";
 import { estimateTrains, routeHops, trainOnRoute, type TrainEstimate } from "@/lib/live-trains";
-import { markMapPainted, whenMapPainted } from "@/lib/map-ready";
+import { markMapPainted, resetMapPainted, whenMapPainted } from "@/lib/map-ready";
 import {
   ENDPOINT_COLOR,
   FOCUS_PADDING,
@@ -185,7 +185,7 @@ export function GoogleTransitMap({
   const layerRef = useRef<TransitLayer | null>(null);
   /** The track that is drawn: curved when known, straight stand-in until it arrives. */
   const [segments, setSegments] = useState<LineSegments | null>(null);
-  /** The real curved track, or null until it has arrived (trains and routes wait for it). */
+  /** The track trains are placed on: curved when known, straight stand-in until then. */
   const realGeometryRef = useRef<LineSegments | null>(null);
   const [ready, setReady] = useState(false);
   const baseLines = useRef<google.maps.Polyline[]>([]);
@@ -369,6 +369,7 @@ export function GoogleTransitMap({
   // ---- Boot --------------------------------------------------------------
 
   useEffect(() => {
+    resetMapPainted();
     let cancelled = false;
     let stopGeometry: (() => void) | null = null;
     let loadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -415,6 +416,7 @@ export function GoogleTransitMap({
         g.maps.event.addListenerOnce(map, "tilesloaded", () => clearTimeout(loadTimer)),
         // The first view fully drawn: live times and the offline download may start.
         g.maps.event.addListenerOnce(map, "idle", () => {
+          if (cancelled) return;
           markMapPainted();
           latest.current.onLoad?.();
         }),
@@ -435,8 +437,9 @@ export function GoogleTransitMap({
       // already arrived, straight station-to-station track otherwise, with the
       // curves swapped in when they land. Never a missing or unconnected line.
       const known = loadedLineGeometry();
-      if (known) realGeometryRef.current = known;
-      setSegments(known ?? stationLineSegments());
+      const initial = known ?? stationLineSegments();
+      realGeometryRef.current = initial;
+      setSegments(initial);
       if (!known) {
         stopGeometry = loadLineGeometryInBackground((real) => {
           if (cancelled) return;
@@ -474,7 +477,9 @@ export function GoogleTransitMap({
       base.clear();
       trains.clear();
       mapRef.current = null;
+      realGeometryRef.current = null;
       (window as unknown as { __googleMap?: unknown }).__googleMap = undefined;
+      resetMapPainted();
     };
     // The map is created once; every setting and prop is applied by the effects below.
   }, []);
@@ -901,7 +906,8 @@ export function GoogleTransitMap({
     if (!layer || !container || !ready) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const place = createTrainPlacer();
+    let place = createTrainPlacer();
+    let placedSegments: LineSegments | null = null;
     const live = trainNodes.current;
     const list = document.createElement("ul");
     list.className = "sr-only";
@@ -965,6 +971,10 @@ export function GoogleTransitMap({
         paintList([]);
         if (trainCardRef.current) closeCard();
         return;
+      }
+      if (segs !== placedSegments) {
+        placedSegments = segs;
+        place = createTrainPlacer();
       }
       const hops = routeHopsRef.current;
       const routing = hops !== null;
@@ -1069,23 +1079,36 @@ export function GoogleTransitMap({
     }
 
     // A timeout chain rather than an interval so the battery-saver setting
-    // takes effect on the next tick without restarting anything.
+    // takes effect on the next tick without restarting anything. Stop the
+    // chain while the tab is hidden and resume it on return, rather than
+    // waking up several times a second to skip frames.
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let started = false;
+    const stopTimer = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
     const tick = () => {
-      if (cancelled) return;
+      if (cancelled || document.hidden) return;
       frame();
       const s = useSettingsStore.getState().settings;
       timer = setTimeout(tick, reduced || s.reduceMotion || s.trainRate === "saver" ? TRAIN_SLOW_FRAME_MS : TRAIN_FRAME_MS);
     };
+    const onVisibility = () => {
+      stopTimer();
+      if (!document.hidden && started && !cancelled) tick();
+    };
     // Trains are a second thought: the map and stations come first.
     void whenMapPainted().then(() => {
-      if (!cancelled) tick();
+      if (cancelled) return;
+      started = true;
+      if (!document.hidden) tick();
     });
-    document.addEventListener("visibilitychange", frame);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", frame);
+      stopTimer();
+      document.removeEventListener("visibilitychange", onVisibility);
       for (const [id] of live) layer.remove(`t:${id}`);
       live.clear();
       list.remove();
