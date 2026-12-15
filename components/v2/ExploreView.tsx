@@ -8,6 +8,7 @@ import { LINE_COLORS, lineName } from "@/lib/line-colors";
 import { stationsByLine } from "@/lib/station-groups";
 import { stationName, type Lang, type Strings } from "@/lib/i18n";
 import { NetworkSketch } from "./NetworkSketch";
+import { StationLive } from "./StationLive";
 import { searchStations } from "./search";
 import type { V2Strings } from "./strings";
 import type { Endpoint } from "./types";
@@ -150,6 +151,7 @@ function StationCard({
         </div>
       )}
       <StationFactsRows station={station} t={t} />
+      <StationLive station={station} />
       <div className="v2-explore-station-actions">
         <button
           type="button"

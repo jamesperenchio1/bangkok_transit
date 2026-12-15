@@ -2277,3 +2277,111 @@
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* ---------- Live BTS times in the station card ---------- */
+
+.v2-live {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--v2-line);
+}
+
+.v2-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.v2-live-title {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--v2-muted);
+}
+
+.v2-live-pill {
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  background: var(--v2-accent);
+  color: var(--v2-on-accent);
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.v2-live-note,
+.v2-live-warn,
+.v2-live-updated {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--v2-muted);
+}
+
+.v2-live-note.is-old,
+.v2-live-updated.is-old,
+.v2-live-warn {
+  color: var(--v2-warn-ink);
+}
+
+.v2-live-updated {
+  font-size: 0.7rem;
+}
+
+.v2-live-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.v2-live-platform {
+  min-width: 0;
+}
+
+.v2-live-direction {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--v2-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-live-trains {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-live-trains li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--v2-ink);
+}
+
+.v2-live-trains li strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.v2-live-trains li span {
+  color: var(--v2-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-live-trains li.is-soon strong {
+  color: var(--v2-accent-text);
+}

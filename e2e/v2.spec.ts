@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, liveDocument, serveArrivals, test } from "./fixtures";
 
 /**
  * The V2 preview is deliberately separate from the classic app: it runs the
@@ -170,6 +170,27 @@ test.describe("V2 journey-first preview", () => {
     await expect(page.getByRole("searchbox", { name: "Filter stations" })).toBeVisible();
 
     expect(errors).toEqual([]);
+  });
+
+  test("BTS station cards show the shared live feed and other lines do not claim live times", async ({ page }) => {
+    await serveArrivals(page, () => liveDocument());
+    await page.goto("/v2");
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Filter stations" }).fill("Siam");
+    await page.getByRole("button", { name: "Show on map: Siam", exact: true }).click();
+
+    const card = page.locator(".v2-explore-station-card");
+    const live = card.locator(".v2-live");
+    await expect(card.getByRole("heading", { name: "Siam" })).toBeVisible();
+    await expect(live.getByText("Live arrivals", { exact: true })).toBeVisible();
+    await expect(live.locator(".v2-live-pill")).toHaveText(/Live/i);
+    await expect(live.locator(".v2-live-trains li").first()).toContainText(/min/);
+
+    await page.getByRole("searchbox", { name: "Filter stations" }).fill("Chatuchak Park");
+    await page.getByRole("button", { name: "Show on map: Chatuchak Park", exact: true }).click();
+    await expect(card.getByRole("heading", { name: "Chatuchak Park" })).toBeVisible();
+    await expect(card.getByText("No live data for this line")).toBeVisible();
+    await expect(card.locator(".v2-live-pill")).toHaveCount(0);
   });
 
   test("Settings deletes only this app's saved V2 data after confirmation", async ({ page }) => {
