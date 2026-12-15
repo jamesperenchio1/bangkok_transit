@@ -99,6 +99,32 @@ test.describe("one visit is enough", () => {
     await expect.poll(() => basemapFeaturesDrawn(page), { timeout: 30_000, message: "basemap features drawn offline" }).toBeGreaterThan(0);
     forgiveNetworkErrors(problems, cutAt);
   });
+
+  test("the first-visit warm-up waits for a slow first worker instead of skipping the visit", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the warm-up fetches tiles; once is enough");
+    test.setTimeout(120_000);
+    // Keep the automatic pass light (overview only), and hold the worker's
+    // script past the 8 s delay so the warm-up reaches its controller check
+    // before the first worker has claimed the page.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "connection", {
+        configurable: true,
+        value: { type: "cellular", effectiveType: "4g", saveData: false, downlink: 1 },
+      });
+    });
+    await page.route("**/sw.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 9_000));
+      await route.continue().catch(() => {});
+    });
+    await page.goto("/");
+    await mapReady(page);
+    await expect
+      .poll(() => page.evaluate(() => !!window.localStorage.getItem("bts:map-warm:overview:v1")), {
+        timeout: 90_000,
+        intervals: [1000],
+      })
+      .toBe(true);
+  });
 });
 
 test.describe("when the basemap is slow or missing", () => {

@@ -42,6 +42,12 @@ const precachedRoutes = ["/", "/offline", "/lines", "/stations", "/routes", "/in
 const withSerwist = withSerwistInit({
   swSrc: "app/sw.ts",
   swDest: "public/sw.js",
+  // Do not add @serwist/next's route caching hook: it monkey-patches
+  // history.pushState/replaceState and has a worker fetch and cache pages on
+  // every navigation. The map syncs shared route links with replaceState
+  // (`/?from=...&to=...`), which would turn every link into another cached
+  // URL. Page caching is explicit and bounded in app/sw.ts instead.
+  cacheOnNavigation: false,
   additionalPrecacheEntries: [...precachedRoutes, ...precachedPublicFiles],
   // The /v2 preview is not part of the shipped app: never make every install
   // download its page, layout or sheet chunks. It still works online.
