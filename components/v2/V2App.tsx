@@ -17,6 +17,7 @@ import { buildTripPlans, journeyProgress, resolveActiveOption, type TripPlanResu
 import { stringsFor } from "./strings";
 import {
   clearActiveJourney,
+  clearAllV2Data,
   loadActiveJourney,
   loadFavorites,
   loadRecents,
@@ -95,6 +96,7 @@ export function V2App() {
   const [active, setActive] = useState<StoredActiveJourney | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [cancelActiveDialog, setCancelActiveDialog] = useState(false);
+  const [clearDataDialog, setClearDataDialog] = useState(false);
   const [pendingStart, setPendingStart] = useState<{ from: Endpoint; to: Endpoint; altId: string } | null>(
     null,
   );
@@ -406,6 +408,18 @@ export function V2App() {
     notify(s.journeyCancelled);
   }, [goTab, notify, s.journeyCancelled]);
 
+  const confirmClearData = useCallback(() => {
+    clearAllV2Data();
+    setFavorites([]);
+    setRecents([]);
+    setActive(null);
+    setFrom(null);
+    setTo(null);
+    setPendingStart(null);
+    setClearDataDialog(false);
+    notify(s.clearDataDone);
+  }, [notify, s.clearDataDone]);
+
   const removeFavorite = useCallback(
     (id: string) => {
       const next = favorites.filter((favorite) => favorite.id !== id);
@@ -574,7 +588,9 @@ export function V2App() {
             />
           )}
 
-          {screen.name === "settings" && <SettingsView lang={lang} s={s} />}
+          {screen.name === "settings" && (
+            <SettingsView lang={lang} s={s} onClearData={() => setClearDataDialog(true)} />
+          )}
 
           {(screen.name === "plan" || screen.name === "detail") && planResult && (
             <>
@@ -682,6 +698,17 @@ export function V2App() {
           if (pendingStart) doStart(pendingStart.from, pendingStart.to, pendingStart.altId);
         }}
         onCancel={() => setPendingStart(null)}
+      />
+
+      <Dialog
+        open={clearDataDialog}
+        title={s.clearDataTitle}
+        body={s.clearDataBody}
+        confirmLabel={s.clearDataConfirm}
+        cancelLabel={s.cancelAction}
+        danger
+        onConfirm={confirmClearData}
+        onCancel={() => setClearDataDialog(false)}
       />
     </div>
   );

@@ -138,6 +138,11 @@ export interface V2Strings {
   unitsImperial: string;
   settingsDataTitle: string;
   settingsDataBody: string;
+  clearDataAction: string;
+  clearDataTitle: string;
+  clearDataBody: string;
+  clearDataConfirm: string;
+  clearDataDone: string;
   classicLink: string;
   offlineBanner: string;
   primaryNav: string;
@@ -282,6 +287,12 @@ const en: V2Strings = {
   settingsDataTitle: "Offline & privacy",
   settingsDataBody:
     "Routes, fares, stations and places come from files bundled with the app. Saved items stay in this browser. V2 makes no live-data requests.",
+  clearDataAction: "Delete saved data",
+  clearDataTitle: "Delete everything saved on this device?",
+  clearDataBody:
+    "This removes favorites, recent journeys and any active journey from this browser. It cannot be undone.",
+  clearDataConfirm: "Delete saved data",
+  clearDataDone: "Saved data deleted.",
   classicLink: "Open the classic app",
   offlineBanner: "Offline — routes, fares and saved trips still work.",
   primaryNav: "Primary navigation",
@@ -426,6 +437,12 @@ const th: V2Strings = {
   settingsDataTitle: "ออฟไลน์และความเป็นส่วนตัว",
   settingsDataBody:
     "เส้นทาง ค่าโดยสาร สถานี และสถานที่มาจากไฟล์ในแอป รายการที่บันทึกอยู่ในเบราว์เซอร์นี้ V2 ไม่เรียกข้อมูลเรียลไทม์",
+  clearDataAction: "ลบข้อมูลที่บันทึกไว้",
+  clearDataTitle: "ลบข้อมูลทั้งหมดที่บันทึกในอุปกรณ์นี้?",
+  clearDataBody:
+    "รายการโปรด ประวัติการเดินทาง และการเดินทางที่กำลังใช้งานจะถูกลบออกจากเบราว์เซอร์นี้ และไม่สามารถกู้คืนได้",
+  clearDataConfirm: "ลบข้อมูลที่บันทึกไว้",
+  clearDataDone: "ลบข้อมูลที่บันทึกไว้แล้ว",
   classicLink: "เปิดแอปแบบเดิม",
   offlineBanner: "ออฟไลน์ — เส้นทาง ค่าโดยสาร และรายการที่บันทึกยังใช้งานได้",
   primaryNav: "เมนูหลัก",

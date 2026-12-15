@@ -6,7 +6,15 @@ import { useLangStore, useT } from "@/lib/i18n";
 import type { V2Strings } from "./strings";
 import type { Lang } from "@/lib/i18n";
 
-export function SettingsView({ lang, s }: { lang: Lang; s: V2Strings }) {
+export function SettingsView({
+  lang,
+  s,
+  onClearData,
+}: {
+  lang: Lang;
+  s: V2Strings;
+  onClearData: () => void;
+}) {
   const { t } = useT();
   const settings = useSettingsStore((state) => state.settings);
   const update = useSettingsStore((state) => state.update);
@@ -93,6 +101,9 @@ export function SettingsView({ lang, s }: { lang: Lang; s: V2Strings }) {
       <section className="v2-card v2-settings-card">
         <h2 className="v2-h3">{s.settingsDataTitle}</h2>
         <p className="v2-body v2-muted">{s.settingsDataBody}</p>
+        <button type="button" className="v2-btn v2-btn--danger v2-btn--block" onClick={onClearData}>
+          {s.clearDataAction}
+        </button>
       </section>
 
       <Link href="/" className="v2-btn v2-btn--block">

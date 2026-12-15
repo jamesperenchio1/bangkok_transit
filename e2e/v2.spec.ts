@@ -99,4 +99,123 @@ test.describe("V2 journey-first preview", () => {
     await page.getByRole("button", { name: /Use my location/ }).click();
     await expect(page.locator(".v2-nearby-name").first()).toBeVisible();
   });
+
+  test("Explore switches between map and network, and a list station opens its map card", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+
+    await page.goto("/v2");
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    // Home must not instantiate MapLibre; the map chunk is Explore-only.
+    await expect(page.locator(".maplibregl-canvas")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
+
+    // Map is the default view: canvas (hidden from the a11y tree) and zoom
+    // controls appear, and there is exactly one map instance.
+    const map = page.locator(".v2-explore-map-canvas");
+    const canvas = map.locator(".maplibregl-canvas");
+    await expect(canvas).toBeVisible();
+    await expect(canvas).toHaveAttribute("aria-hidden", "true");
+    await expect(map.locator(".maplibregl-ctrl-zoom-in")).toBeVisible();
+    await expect(map.locator(".maplibregl-ctrl-zoom-out")).toBeVisible();
+    await expect(page.locator(".maplibregl-canvas")).toHaveCount(1);
+
+    // Switching to Network tears the map down; switching back builds one map.
+    await page.getByRole("button", { name: "Network", exact: true }).click();
+    await expect(page.locator(".v2-network-card")).toBeVisible();
+    await expect(page.locator(".maplibregl-canvas")).toHaveCount(0);
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    await expect(page.locator(".maplibregl-canvas")).toBeVisible();
+    await expect(page.locator(".maplibregl-canvas")).toHaveCount(1);
+
+    // Filtering updates the list; picking a station focuses the map and opens
+    // the in-panel card rather than a MapLibre popup.
+    await page.getByRole("searchbox", { name: "Filter stations" }).fill("Siam");
+    await page.getByRole("button", { name: "Show on map: Siam", exact: true }).click();
+    const card = page.locator(".v2-explore-station-card");
+    await expect(card).toBeVisible();
+    await expect(card.getByRole("heading", { name: "Siam" })).toBeVisible();
+    await expect(card.locator(".v2-code").first()).toHaveText("CEN");
+    await expect(page.locator(".maplibregl-popup")).toHaveCount(0);
+
+    await card.getByRole("button", { name: "From: Siam", exact: true }).click();
+    await expect(page.locator(".v2-selection-bar")).toContainText("Siam");
+    await card.getByRole("button", { name: "Save place", exact: true }).click();
+    await expect(card.getByRole("button", { name: "Remove from saved", exact: true })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("Explore map falls back to a plain rail network and offers Network view when the basemap fails", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // Fail only the basemap style JSON; the app's own chunk, geometry and
+    // glyph server stay reachable so the fallback style can draw.
+    await page.route("https://tiles.openfreemap.org/styles/**", (route) => route.abort());
+
+    await page.goto("/v2");
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await expect(page.locator(".v2-explore-map-canvas .maplibregl-canvas")).toBeVisible();
+    await expect(page.getByText(/map background isn't available/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Use network view" }).click();
+    await expect(page.locator(".v2-network-card")).toBeVisible();
+    await expect(page.locator(".maplibregl-canvas")).toHaveCount(0);
+    // The station list stays usable regardless of map failures.
+    await expect(page.getByRole("searchbox", { name: "Filter stations" })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("Settings deletes only this app's saved V2 data after confirmation", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "bts:v2:favorites:v1",
+        JSON.stringify({
+          version: 1,
+          items: [{ id: "fav-siam", endpoint: { kind: "station", code: "CEN" }, addedAt: 1 }],
+        }),
+      );
+      localStorage.setItem(
+        "bts:v2:recent:v1",
+        JSON.stringify({
+          version: 1,
+          items: [
+            {
+              id: "r1",
+              from: { kind: "station", code: "CEN" },
+              to: { kind: "station", code: "E4" },
+              at: 1,
+            },
+          ],
+        }),
+      );
+      localStorage.setItem("unrelated:key", "keep me");
+    });
+
+    await page.goto("/v2");
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Delete saved data", exact: true }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Delete everything saved on this device?" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete saved data", exact: true }).click();
+
+    await expect(page.getByText("Saved data deleted.")).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          favorites: localStorage.getItem("bts:v2:favorites:v1"),
+          recents: localStorage.getItem("bts:v2:recent:v1"),
+          unrelated: localStorage.getItem("unrelated:key"),
+        })),
+      )
+      .toEqual({ favorites: null, recents: null, unrelated: "keep me" });
+  });
 });

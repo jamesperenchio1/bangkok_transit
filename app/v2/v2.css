@@ -1669,6 +1669,226 @@
   overflow: hidden;
 }
 
+.v2-explore-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.v2-segmented {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--v2-line-strong);
+  border-radius: var(--v2-radius);
+  background: var(--v2-card);
+}
+
+.v2-segmented-btn {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-radius: calc(var(--v2-radius) - 2px);
+  background: transparent;
+  color: var(--v2-ink-2);
+  font-size: 0.82rem;
+  font-weight: 650;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.v2-segmented-btn:hover {
+  background: var(--v2-paper-2);
+  color: var(--v2-ink);
+}
+
+.v2-segmented-btn.is-active {
+  background: var(--v2-accent);
+  color: var(--v2-on-accent);
+}
+
+.v2-explore-map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.35rem;
+  overflow: hidden;
+}
+
+.v2-explore-map-shell {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  background: var(--v2-card-2);
+}
+
+.v2-explore-map-canvas {
+  width: 100%;
+  height: 340px;
+}
+
+@media (max-width: 420px) {
+  .v2-explore-map-canvas {
+    height: 300px;
+  }
+}
+
+.v2-explore-map-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--v2-card) 78%, transparent);
+  color: var(--v2-ink-2);
+  font-size: 0.82rem;
+  pointer-events: none;
+}
+
+.v2-explore-map-placeholder {
+  min-height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--v2-line);
+  border-radius: var(--v2-radius);
+  color: var(--v2-muted);
+  font-size: 0.82rem;
+}
+
+.v2-explore-map-fallback {
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 1rem;
+}
+
+.v2-explore-map-fallback .v2-actions {
+  margin-top: 0.4rem;
+}
+
+.v2-explore-map-note {
+  margin-top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.v2-explore-map-note-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.v2-explore-station-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius);
+  background: var(--v2-paper);
+}
+
+.v2-explore-station-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.v2-explore-station-head .v2-h3 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.v2-explore-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--v2-ink-2);
+}
+
+.v2-explore-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.v2-explore-facts dt {
+  font-weight: 700;
+  color: var(--v2-muted);
+}
+
+.v2-explore-facts dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem;
+}
+
+.v2-exit-chip {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-radius-sm);
+  background: var(--v2-card);
+  color: var(--v2-ink-2);
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+
+.v2-explore-station-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.v2-explore-station-actions .v2-mini-btn {
+  flex: 1;
+}
+
+.v2-station-main--button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-station-main--button:hover .v2-station-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.v2-station-map-icon {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--v2-muted);
+}
+
+.v2-station-row.is-selected {
+  background: color-mix(in srgb, var(--v2-accent) 12%, transparent);
+}
+
 .v2-filter {
   position: relative;
   display: flex;

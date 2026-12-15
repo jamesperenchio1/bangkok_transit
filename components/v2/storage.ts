@@ -2,6 +2,7 @@
 
 import { stationsByCode } from "@/data/stations";
 import type { Place } from "@/lib/google-places";
+import { clearV2UserData } from "@/lib/v2/clear";
 import type { Endpoint, EndpointRef, Favorite, RecentJourney, StoredActiveJourney } from "./types";
 import { refKey } from "./types";
 
@@ -171,4 +172,13 @@ export function saveActiveJourney(journey: StoredActiveJourney): void {
 
 export function clearActiveJourney(): void {
   removeRaw(ACTIVE_KEY);
+}
+
+/**
+ * Delete all V2 data owned by Bangkok Transit (saved items, recents, active
+ * journey and any other `bts:v2:*` key). Legacy app settings and unrelated
+ * origin data are left untouched. Returns the keys that could not be removed.
+ */
+export function clearAllV2Data(): string[] {
+  return clearV2UserData().failed;
 }
