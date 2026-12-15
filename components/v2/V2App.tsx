@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { ArrowLeft, Bookmark, Compass, House, Settings, WifiOff } from "lucide-react";
+import { stationsByCode } from "@/data/stations";
 import { restoreLang, useLangStore, useT } from "@/lib/i18n";
 import { restoreSettings, useSettingsStore } from "@/lib/settings-store";
 import { useNow } from "@/lib/use-now";
@@ -67,6 +68,18 @@ type Screen =
   | { name: "detail"; from: Endpoint; to: Endpoint; now: number; altId: string }
   | { name: "active" };
 
+/**
+ * URLs with `?from=&to=` are a shared route, not the device's in-progress
+ * journey. An active journey is device-local and must resume on Home after a
+ * reload, so its entry (and a return to the tab root) drop those query params.
+ */
+function urlWithoutRouteQuery(): string {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("from");
+  url.searchParams.delete("to");
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 function subscribeOnline(callback: () => void): () => void {
   window.addEventListener("online", callback);
   window.addEventListener("offline", callback);
@@ -130,6 +143,7 @@ export function V2App() {
   const screenRef = useRef<Screen>(screen);
   const depthRef = useRef(0);
   const pendingTabRef = useRef<Tab | null>(null);
+  const deepLinkReadRef = useRef(false);
   const offline = useOffline();
   const activeNow = useNow(15_000);
 
@@ -146,7 +160,11 @@ export function V2App() {
         const next: Screen = { name: "tab", tab };
         depthRef.current = 0;
         screenRef.current = next;
-        window.history.replaceState({ ...window.history.state, __v2Screen: next, __v2Depth: 0 }, "");
+        window.history.replaceState(
+          { ...window.history.state, __v2Screen: next, __v2Depth: 0 },
+          "",
+          urlWithoutRouteQuery(),
+        );
         setScreenState(next);
         return;
       }
@@ -355,11 +373,50 @@ export function V2App() {
 
   const openPlan = useCallback(
     (fromEndpoint: Endpoint, toEndpoint: Endpoint) => {
+      // Share links are station-to-station URLs: `?from=CEN&to=E4`. Places
+      // stay device-local because a saved Google-style UUID would not resolve
+      // in another browser's bundled index.
+      if (fromEndpoint.kind === "station" && toEndpoint.kind === "station" && typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("from", fromEndpoint.station.code);
+        url.searchParams.set("to", toEndpoint.station.code);
+        window.history.replaceState(
+          {
+            ...window.history.state,
+            __v2Screen: screenRef.current,
+            __v2Depth: depthRef.current,
+          },
+          "",
+          `${url.pathname}${url.search}${url.hash}`,
+        );
+      }
       rememberJourney(fromEndpoint, toEndpoint);
       navigate({ name: "plan", from: fromEndpoint, to: toEndpoint, now: Date.now() });
     },
     [navigate, rememberJourney],
   );
+
+  // A shared station pair opens straight into the comparison screen once,
+  // rather than making the visitor retype the two codes. Unknown or identical
+  // codes are ignored exactly like the classic app ignores bad query values.
+  useEffect(() => {
+    if (deepLinkReadRef.current || typeof window === "undefined") return;
+    deepLinkReadRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const fromCode = params.get("from");
+    const toCode = params.get("to");
+    if (!fromCode || !toCode || fromCode === toCode) return;
+    const fromStation = stationsByCode.get(fromCode);
+    const toStation = stationsByCode.get(toCode);
+    if (!fromStation || !toStation) return;
+    const fromEndpoint: Endpoint = { kind: "station", station: fromStation };
+    const toEndpoint: Endpoint = { kind: "station", station: toStation };
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setFrom(fromEndpoint);
+    setTo(toEndpoint);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    openPlan(fromEndpoint, toEndpoint);
+  }, [openPlan]);
 
   const openRecent = useCallback(
     (fromEndpoint: Endpoint, toEndpoint: Endpoint) => {
@@ -384,6 +441,17 @@ export function V2App() {
       saveActiveJourney(record);
       rememberJourney(fromEndpoint, toEndpoint);
       setPendingStart(null);
+      // Starting a journey turns a shared route link into this device's
+      // in-progress journey; keep the URL as a share link no longer.
+      window.history.replaceState(
+        {
+          ...window.history.state,
+          __v2Screen: screenRef.current,
+          __v2Depth: depthRef.current,
+        },
+        "",
+        urlWithoutRouteQuery(),
+      );
       navigate({ name: "active" });
       notify(s.journeyStarted);
     },

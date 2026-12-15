@@ -87,6 +87,24 @@ test.describe("V2 journey-first preview", () => {
     expect(new URL(page.url()).pathname).toBe("/v2");
   });
 
+  test("station journeys become shareable URLs and reload straight into the planner", async ({ page }) => {
+    await page.goto("/v2");
+    await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
+    await page.getByRole("option", { name: /^Siam.*Station/ }).first().click();
+    await page.getByRole("combobox", { name: "To", exact: true }).fill("Asok");
+    await page.getByRole("option", { name: /^Asok.*Station/ }).first().click();
+    await page.getByRole("button", { name: "Find routes" }).click();
+    await expect(page.getByText("Choose a route").first()).toBeVisible();
+    await expect
+      .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+      .toEqual({ from: "CEN", to: "E4" });
+
+    await page.reload();
+    await expect(page.getByText("Choose a route").first()).toBeVisible();
+    await expect(page.getByText("Siam → Asok").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /^To: Asok/ })).toHaveCount(0);
+  });
+
   test("nearby stations are not fetched until the rider asks for them", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.removeItem("bts:v2:favorites");
