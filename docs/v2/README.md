@@ -13,7 +13,7 @@ honest phase status. (The existing `/v2` URL is a station-sheet preview under
 | Date | 2026-12-16 |
 | Status | Phase 0 done · Phase 1 research ongoing · Phase 2 preview shell in progress |
 | Change scope | V2 data/research foundation plus the separate `/v2` preview, shared local planning modules and local-only saved state. Classic `/` behaviour is unchanged. No live-data or backend changes. |
-| Validation | `npm run typecheck`, `npm run lint`, production `npm run build` (885 pages, `/v2` emitted); 76 targeted Vitest tests; `e2e/v2.spec.ts` 3/3 desktop including axe on Home, plan comparison and active journey; `/v2` axe scans returned no violations. Visual smoke at 390×844 and 1280×900. `node scripts/v2/check-data.mjs` reports the known data gaps. |
+| Validation | `npm run typecheck`, `npm run lint`, production `npm run build` (885 pages, `/v2` emitted); 76 targeted Vitest tests; `e2e/v2.spec.ts` 4/4 desktop (journey flow, axe on Home/plan/active, browser Back through detail → plan → home, explicit geolocation); `/v2` axe scans returned no violations. Visual smoke at 390×844 and 1280×900. `node scripts/v2/check-data.mjs` reports the known data gaps. |
 
 Re-validate after any V2 branch update and edit this table rather than adding
 history. Do not mark a phase or dataset done until its check is in the repo.

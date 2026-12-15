@@ -86,7 +86,7 @@ export function V2App() {
   const theme = useSettingsStore((state) => state.settings.theme);
   const reduceMotion = useSettingsStore((state) => state.settings.reduceMotion);
 
-  const [screen, setScreen] = useState<Screen>({ name: "tab", tab: "home" });
+  const [screen, setScreenState] = useState<Screen>({ name: "tab", tab: "home" });
   const [lastTab, setLastTab] = useState<Tab>("home");
   const [from, setFrom] = useState<Endpoint | null>(null);
   const [to, setTo] = useState<Endpoint | null>(null);
@@ -100,8 +100,41 @@ export function V2App() {
   );
 
   const toastTimer = useRef<number | null>(null);
+  // Each pushed screen carries its state in the history entry. Back then
+  // restores the exact planner step (detail -> comparison -> home) instead of
+  // asking the browser to leave the PWA, and cannot replay stale step state.
+  const screenRef = useRef<Screen>(screen);
+  const depthRef = useRef(0);
+  const pendingTabRef = useRef<Tab | null>(null);
   const offline = useOffline();
   const activeNow = useNow(15_000);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.history.replaceState(
+      { ...window.history.state, __v2Screen: screenRef.current, __v2Depth: 0 },
+      "",
+    );
+    const onPop = (event: PopStateEvent) => {
+      if (pendingTabRef.current) {
+        const tab = pendingTabRef.current;
+        pendingTabRef.current = null;
+        const next: Screen = { name: "tab", tab };
+        depthRef.current = 0;
+        screenRef.current = next;
+        window.history.replaceState({ ...window.history.state, __v2Screen: next, __v2Depth: 0 }, "");
+        setScreenState(next);
+        return;
+      }
+      const state = event.state as { __v2Screen?: Screen; __v2Depth?: number } | null;
+      const next = state?.__v2Screen ?? { name: "tab", tab: "home" };
+      depthRef.current = typeof state?.__v2Depth === "number" ? state.__v2Depth : 0;
+      screenRef.current = next;
+      setScreenState(next);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // Restore language, theme and saved local state after hydration only: the
   // static export is prerendered without storage access.
@@ -249,17 +282,59 @@ export function V2App() {
     [recents],
   );
 
-  const goTab = useCallback((tab: Tab) => {
-    setLastTab(tab);
-    setScreen({ name: "tab", tab });
+  const navigate = useCallback((next: Screen) => {
+    // Keep the current entry as the place we came from, then push the next
+    // screen as its own entry so the browser/Android back gesture can restore it.
+    window.history.replaceState(
+      { ...window.history.state, __v2Screen: screenRef.current, __v2Depth: depthRef.current },
+      "",
+    );
+    depthRef.current += 1;
+    window.history.pushState(
+      { ...window.history.state, __v2Screen: next, __v2Depth: depthRef.current },
+      "",
+    );
+    screenRef.current = next;
+    setScreenState(next);
   }, []);
+
+  const showRoot = useCallback((next: Screen) => {
+    // Deliberately changing tab or finishing a journey returns to the root
+    // entry, not a fresh stack on top of the old one.
+    const step = depthRef.current;
+    if (step > 0 && typeof window !== "undefined") {
+      pendingTabRef.current = next.name === "tab" ? next.tab : "home";
+      window.history.go(-step);
+      depthRef.current = 0;
+      screenRef.current = next;
+      setScreenState(next);
+      return;
+    }
+    if (typeof window !== "undefined") {
+      window.history.replaceState(
+        { ...window.history.state, __v2Screen: next, __v2Depth: 0 },
+        "",
+      );
+    }
+    depthRef.current = 0;
+    screenRef.current = next;
+    setScreenState(next);
+  }, []);
+
+  const goTab = useCallback(
+    (tab: Tab) => {
+      setLastTab(tab);
+      showRoot({ name: "tab", tab });
+    },
+    [showRoot],
+  );
 
   const openPlan = useCallback(
     (fromEndpoint: Endpoint, toEndpoint: Endpoint) => {
       rememberJourney(fromEndpoint, toEndpoint);
-      setScreen({ name: "plan", from: fromEndpoint, to: toEndpoint, now: Date.now() });
+      navigate({ name: "plan", from: fromEndpoint, to: toEndpoint, now: Date.now() });
     },
-    [rememberJourney],
+    [navigate, rememberJourney],
   );
 
   const openRecent = useCallback(
@@ -285,10 +360,10 @@ export function V2App() {
       saveActiveJourney(record);
       rememberJourney(fromEndpoint, toEndpoint);
       setPendingStart(null);
-      setScreen({ name: "active" });
+      navigate({ name: "active" });
       notify(s.journeyStarted);
     },
-    [notify, rememberJourney, s.journeyStarted],
+    [navigate, notify, rememberJourney, s.journeyStarted],
   );
 
   const requestStart = useCallback(
@@ -350,21 +425,11 @@ export function V2App() {
   }, []);
 
   const goBack = () => {
-    if (screen.name === "settings") {
-      setScreen({ name: "tab", tab: lastTab });
+    if (depthRef.current > 0) {
+      window.history.back();
       return;
     }
-    if (screen.name === "plan") {
-      goTab("home");
-      return;
-    }
-    if (screen.name === "detail") {
-      setScreen({ name: "plan", from: screen.from, to: screen.to, now: screen.now });
-      return;
-    }
-    if (screen.name === "active") {
-      goTab("home");
-    }
+    if (screen.name !== "tab") showRoot({ name: "tab", tab: lastTab });
   };
 
   const showTabbar = screen.name === "tab";
@@ -424,7 +489,7 @@ export function V2App() {
                 className="v2-icon-btn"
                 aria-label={t.settings}
                 title={t.settings}
-                onClick={() => setScreen({ name: "settings" })}
+                onClick={() => navigate({ name: "settings" })}
               >
                 <Settings size={18} aria-hidden="true" />
               </button>
@@ -457,7 +522,7 @@ export function V2App() {
                 if (from && to) openPlan(from, to);
               }}
               active={activeSummary}
-              onResumeActive={() => setScreen({ name: "active" })}
+              onResumeActive={() => navigate({ name: "active" })}
               onCancelActive={() => setCancelActiveDialog(true)}
               favorites={resolvedFavorites}
               recents={resolvedRecents}
@@ -536,7 +601,7 @@ export function V2App() {
                   t={t}
                   s={s}
                   onOpenDetail={(alternativeId) =>
-                    setScreen({
+                    navigate({
                       name: "detail",
                       from: screen.from,
                       to: screen.to,

@@ -70,6 +70,23 @@ test.describe("V2 journey-first preview", () => {
     await audit();
   });
 
+  test("browser back steps through the planner instead of leaving the app", async ({ page }) => {
+    await page.goto("/v2");
+    await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
+    await page.getByRole("option", { name: /^Siam.*Station/ }).first().click();
+    await page.getByRole("combobox", { name: "To", exact: true }).fill("Asok");
+    await page.getByRole("option", { name: /^Asok.*Station/ }).first().click();
+    await page.getByRole("button", { name: "Find routes" }).click();
+    await page.getByText("Fastest").click();
+    await expect(page.getByRole("heading", { name: "Route steps" })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByText("Choose a route").first()).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/v2");
+  });
+
   test("nearby stations are not fetched until the rider asks for them", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.removeItem("bts:v2:favorites");
