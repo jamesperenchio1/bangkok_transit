@@ -118,8 +118,6 @@ export interface Settings {
   textSize: number;
   /** Never animate the camera or the UI, regardless of the OS setting. */
   reduceMotion: boolean;
-  /** Hide the hint line under the title for a shorter header. */
-  compactHeader: boolean;
   units: "metric" | "imperial";
 
   // --- Data
@@ -178,7 +176,6 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   textSize: 100,
   reduceMotion: false,
-  compactHeader: false,
   units: "metric",
 
   dataSaver: false,

@@ -56,30 +56,35 @@ for (const size of sizes) {
 }
 
 for (const size of sizes.slice(1)) {
-  test.describe(`hint text at ${size.name}`, () => {
+  test.describe(`trip entry at ${size.name}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
     test.beforeEach(async ({ page }) => {
       await serveArrivals(page, liveDocument);
     });
 
     for (const lang of ["en", "th"] as const) {
-      test(`the idle hint is fully readable in ${lang}`, async ({ page }) => {
+      test(`"Where to?" is in thumb reach and fully readable in ${lang}`, async ({ page }) => {
         await page.goto("/");
         if (lang === "th") await page.locator("[data-lang-toggle]").click();
-        const hint = page.getByRole("banner").locator("p").first();
-        await expect(hint).toBeVisible();
-        const clipped = await hint.evaluate((el) => el.scrollHeight - el.clientHeight);
-        expect(clipped, "hint is cut off").toBeLessThanOrEqual(1);
+        const whereTo = page.getByRole("button", { name: /Where to\?|ไปที่ไหน/ });
+        await expect(whereTo).toBeVisible();
+        const clipped = await whereTo.evaluate((el) => el.scrollHeight - el.clientHeight);
+        expect(clipped, "button text is cut off").toBeLessThanOrEqual(1);
+        const box = (await whereTo.boundingBox())!;
+        expect(box.y, "bottom half of the screen").toBeGreaterThan(size.height / 2);
+        // Outside the map, so it can never cover a station or a map control.
+        const main = (await page.getByRole("main").boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(main.y + main.height - 0.5);
         const header = (await page.getByRole("banner").boundingBox())!;
-        expect(header.height, "header stays compact").toBeLessThanOrEqual(80);
+        expect(header.height, "header stays compact").toBeLessThanOrEqual(64);
       });
     }
 
-    test("the route header names both stations without hiding the buttons", async ({ page }) => {
+    test("the trip fields name both ends without hiding the buttons", async ({ page }) => {
       await page.goto("/?from=W1&to=E1");
-      const hint = page.getByRole("banner").locator("p").first();
-      await expect(hint).toContainText("National Stadium");
-      await expect(hint).toContainText("Chit Lom");
+      const header = page.getByRole("banner");
+      await expect(header).toContainText("National Stadium");
+      await expect(header).toContainText("Chit Lom");
       await expect(page.getByRole("button", { name: "Swap start and destination" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
     });

@@ -37,10 +37,11 @@ export function editDistance(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
+/** Letters in order, packed closely enough to be an abbreviation rather than a coincidence. */
 function isSubsequence(q: string, key: string): boolean {
   if (q[0] !== key[0]) return false;
   let at = 0;
-  for (const ch of key) if (ch === q[at] && ++at === q.length) return true;
+  for (let i = 0; i < key.length; i++) if (key[i] === q[at] && ++at === q.length) return i < q.length * 1.6;
   return false;
 }
 
@@ -49,7 +50,9 @@ export function score(q: string, key: string): number | null {
   if (key === q) return 0;
   if (key.startsWith(q)) return 1;
   if (key.includes(q)) return 2;
-  if (q.length >= 3 && isSubsequence(q, key)) return 3;
+  // "thong lo soi 13" or "siam station": the station name is in what was typed.
+  if (key.length >= 5 && q.includes(key)) return 3;
+  if (q.length >= 4 && isSubsequence(q, key)) return 3;
   const max = allowedTypos(q.length);
   if (max === 0) return null;
   // The query may be a typo of a whole name, or of just the start of a long one

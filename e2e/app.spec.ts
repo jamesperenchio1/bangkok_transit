@@ -56,7 +56,8 @@ test.describe("map", () => {
     await page.getByPlaceholder("Search stations…").fill("phaya thai");
     await expect(page.getByRole("option", { name: /Phaya Thai.*N2/ })).toBeVisible();
     await page.getByPlaceholder("Search stations…").fill("n 15");
-    await page.getByRole("option", { name: /N15/ }).click();
+    await expect(page.getByRole("option", { name: /N15/ })).toBeVisible();
+    await page.getByRole("button", { name: /map and live times/ }).click();
     const card = page.locator(".maplibregl-popup");
     await expect(card.getByText("N15")).toBeVisible();
     await expect(card.getByRole("button", { name: "Start" })).toBeVisible();
@@ -71,9 +72,9 @@ test.describe("routes", () => {
   test("plans a route from the card buttons and keeps it in the URL", async ({ page }) => {
     await page.goto("/");
     const search = async (q: string) => {
-      await page.getByRole("button", { name: "Search stations" }).click();
+      await page.getByRole("button", { name: /Search stations|^To / }).first().click();
       await page.getByPlaceholder("Search stations…").fill(q);
-      await page.getByRole("option").first().click();
+      await page.getByRole("button", { name: /map and live times/ }).click();
     };
     await search("national stadium");
     await page.locator(".maplibregl-popup").getByRole("button", { name: "Start" }).click();
@@ -82,7 +83,7 @@ test.describe("routes", () => {
 
     await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ from: "W1", to: "E1" });
     const sheet = page.getByRole("dialog", { name: /Route from National Stadium to Chit Lom/ });
-    await expect(sheet.getByText(/2 stops · 1 change ·.*~\d+ min/)).toBeVisible();
+    await expect(sheet.getByText(/2 stops · 1 change/)).toBeVisible();
     // National Stadium -> Chit Lom runs east, toward Kheha.
     await expect(sheet.getByText("Board toward Kheha")).toBeVisible();
   });

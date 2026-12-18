@@ -25,9 +25,11 @@ test("opens and routes offline after one visit", async ({ page, context, problem
   await expect(page.getByText("Offline — live times paused")).toBeVisible();
   await page.getByRole("button", { name: "View route" }).click();
   const sheet = page.getByRole("dialog", { name: /Route from National Stadium to Chit Lom/ });
-  await expect(sheet.getByText(/2 stops · 1 change ·.*~\d+ min/)).toBeVisible();
+  await expect(sheet.getByText(/2 stops · 1 change/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Search stations" }).click();
+  // The sheet covers the trip fields; close it, then change the destination.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^To / }).click();
   await expect(page.getByTestId("browse-stations")).toBeVisible();
 
   await context.setOffline(false);

@@ -5,13 +5,10 @@ import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
-import { GooglePlaceMap } from "@/components/GooglePlaceMap";
 import { readableTextColor } from "@/lib/line-colors";
 import { LineChips } from "@/components/LineChips";
 import { stationName, useT } from "@/lib/i18n";
 import { stationLineColor } from "@/lib/map-data";
-import { distanceLabel } from "@/lib/nearest-station";
-import { chooseStationForPlace } from "@/lib/place-station";
 import type { Place } from "@/lib/google-places";
 import type { PathOptions } from "@/lib/transit-graph";
 import type { TrainDescription } from "@/lib/train-model";
@@ -76,45 +73,6 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         initialCategory="station"
         context={{ focusStationCode: station.code, lang }}
         label={t.reportContextual}
-      />
-    </div>
-  );
-}
-
-export function PlaceCard({ place, ...route }: { place: Place } & CardRouteState) {
-  const { lang, t } = useT();
-  // The station that gets there soonest, not the one nearest as the crow
-  // flies: see lib/place-station.ts.
-  const { station, meters } = chooseStationForPlace(route.startCode, place, route.pathOptions);
-  const color = stationLineColor(station);
-  return (
-    <div className="flex flex-col gap-2 py-0.5">
-      <div className="pr-8">
-        <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{place.name}</p>
-        {(place.kind || place.detail) && (
-          <p className="text-xs text-neutral-600 dark:text-neutral-400">
-            {[place.kind, place.detail].filter(Boolean).join(" · ")}
-          </p>
-        )}
-      </div>
-      <GooglePlaceMap place={place} />
-      <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-700 dark:text-neutral-300">
-        {route.startCode ? t.placeStation : t.placeNearest}:
-        <span
-          className="shrink-0 rounded px-1.5 py-0.5 font-semibold"
-          style={{ backgroundColor: color, color: readableTextColor(color) }}
-        >
-          {shownCode(station)}
-        </span>
-        <span lang={lang}>{stationName(station, lang)}</span>
-        <span>· {t.placeAway(distanceLabel(meters))}</span>
-      </p>
-      <StationActions
-        station={station}
-        startCode={route.startCode}
-        destinationCode={route.destinationCode}
-        onSetStart={(s) => route.onSetStart(s, place)}
-        onSetDestination={(s) => route.onSetDestination(s, place)}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArrivalsDocument } from "../../../lib/arrivals-document";
 import { BATCH, DOCUMENT_KEY, PROBE } from "../src/schedule";
 import { mockUpstream, ok, status, ttaFor } from "./helpers";
@@ -29,7 +29,17 @@ async function nextAlarmIn(stub: DurableObjectStub): Promise<number> {
   return runInDurableObject(stub, async (_instance, state) => (await state.storage.getAlarm())! - Date.now());
 }
 
+// The poller sleeps overnight, so these run at the next Bangkok midday: ahead
+// of the real clock, or alarms set from it would fire by themselves.
+beforeEach(() => {
+  const noon = new Date();
+  noon.setUTCHours(5, 0, 0, 0);
+  if (noon.getTime() <= Date.now()) noon.setUTCDate(noon.getUTCDate() + 1);
+  vi.useFakeTimers({ toFake: ["Date"], now: noon });
+});
+
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await env.LIVE.delete(DOCUMENT_KEY);
 });
@@ -77,8 +87,11 @@ describe("ArrivalsPoller", () => {
     const stub = freshPoller();
     expect(await runInDurableObject(stub, (_i, state) => state.storage.getAlarm())).toBeNull();
     await stub.ensureRunning();
-    // The alarm is set for "now", so the first poll runs straight away.
-    await vi.waitFor(() => published(), { timeout: 5_000 });
+    // The alarm is set for "now", so the first poll runs straight away. It is
+    // run by hand: the pinned "now" is ahead of the scheduler's clock.
+    expect(await nextAlarmIn(stub)).toBeLessThanOrEqual(0);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    await published();
   });
 
   it("re-arms itself after every alarm", async () => {

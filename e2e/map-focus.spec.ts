@@ -26,9 +26,9 @@ const settled = async (page: Page) => {
 };
 
 async function pick(page: Page, query: string) {
-  await page.getByRole("button", { name: "Search stations" }).click();
+  await page.getByRole("button", { name: /Search stations|^To / }).first().click();
   await page.getByRole("combobox").fill(query);
-  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: /map and live times/ }).click();
   await expect(page.locator(".maplibregl-popup")).toBeVisible();
 }
 
