@@ -106,6 +106,20 @@ The budget (`npm run test:perf`, also the CI `perf` job) runs `/` (the V2 Home) 
 4. **CLS over budget**: a late-arriving element above the fold (banner, toast, install hint) that pushes the header or Home content. Reserve its space, or render it in a fixed overlay.
 5. If the budget genuinely needs to change, change the constant in `e2e/performance.spec.ts` and the table in `docs/architecture.md` together, with the reason in the PR - never silently loosen one.
 
+## Scheduled data refreshes
+
+Static datasets are refreshed by GitHub Actions on long cadences — never by the app or per user. Each job pulls the source, validates/guards the result, runs the full test suite, and commits only changed derived files to `main` (which triggers the normal Workers Builds deploy). A failed job leaves the committed data untouched and emails the repo owner.
+
+| Workflow | Cadence | Source / command | Files |
+| --- | --- | --- | --- |
+| `update-fares.yml` | monthly, 1st 03:41 UTC | `scripts/scrape-fares.ts` — OTP Namtang GTFS, SRTET fare page, Royal Gazette Blue table | `data/fares.json` |
+| `update-gtfs.yml` | monthly, 2nd 04:17 UTC | `scripts/refresh-gtfs.ts` — one OTP Namtang GTFS download → `build-hop-times.ts` + `build-service-hours.ts`; guards reject feed-version rollback, placeholder hop collapse and >50% hop shifts | `data/hop-times.json`, `data/service-hours.json` |
+| `update-osm.yml` | monthly, 10th 04:23 UTC | `scripts/fetch-station-details.ts --refresh` — Overpass query; guards reject partial responses and large exit/landmark/place drops, and curated Thai names/aliases are preserved | `data/stations.json`, `data/places.json`, `data/raw/osm-bangkok-pois.json` |
+
+All three are also runnable from the Actions tab (`workflow_dispatch`). A new OSM/GTFS case with no change produces no commit. Scheduled workflows are disabled by GitHub after 60 days without repository activity; re-enable from the Actions tab if that happens.
+
+Not scheduled automatically because no verified machine-readable source exists yet: BRT identity/schedules/fares, operator-page station exits/facilities/accessibility, verified fare-oracle tables and service advisories. `fetch-transit-network.ts` + `build-line-geometry.ts` remain manual for line/station openings because new BMA layers need station/sequence review; `npm run report:gaps` lists the remaining manual overlay work.
+
 ## Fare audit
 
 `tests/fare-audit.test.ts` prices every ordered pair of stations (about 36,600 journeys, ~15 s) and fails on any rule violation (unpriced ride, rules raising a fare, discounts that do not add up, an unexplained difference between a journey and its reverse). Run it with `FARE_AUDIT_OUT=<dir> npx vitest run tests/fare-audit.test.ts` to also write `report.md`: which journeys get a transfer rate, and which changes between systems pay full price. `tests/fare-oracle.test.ts` compares the fares with operator tables copied as published into `data/fare-oracle/`.

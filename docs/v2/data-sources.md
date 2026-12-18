@@ -114,12 +114,21 @@ distinct BTS Sukhumvit/Silom stations.
 
 1. **Static snapshots, never runtime fetches.** Each source is pulled by a
    script into committed derived JSON; the app reads only bundled/CDN data.
-2. **Refresh triggers:** new OTP GTFS feed version → re-run hop-times,
-   service-hours and fares (monthly CI for fares, with size/change guards and
-   tests; a failure leaves data untouched). New line or station → BMA raw fetch
-   + geometry build + hand edits + `npm test`. OSM entrances/places change →
-   re-run `scripts/fetch-station-details.ts`. Operator terms/fares change →
-   monthly/manual audit and fare-oracle update.
+2. **Refresh triggers (static, never runtime):** the monthly
+   `.github/workflows/update-fares.yml` job rebuilds fares (guards + tests,
+   commits only changed `data/fares.json`). `.github/workflows/update-gtfs.yml`
+   runs `scripts/refresh-gtfs.ts` monthly against one OTP feed download and
+   commits `hop-times.json`/`service-hours.json` only when feed-version,
+   placeholder-collapse and >50% hop-shift guards pass and `npm test` is
+   green. `.github/workflows/update-osm.yml` runs
+   `scripts/fetch-station-details.ts --refresh` monthly with partial-response
+   and drop guards; curated Thai names/aliases survive. New line or station →
+   BMA raw fetch + geometry build + hand edits + `npm test` (manual because
+   new layers need station/sequence review). Operator terms/fares change →
+   monthly/manual audit and fare-oracle update. Verified operator-page exits,
+   facilities/accessibility, BRT and advisories still need source/licence
+   verification before any refresh job is added; there is no official
+   machine-readable source recorded for them yet.
 3. **Adding a source:** confirm licence/terms → add manifest entry with honest
    verification → write acquisition script with validation guards → derive
    small committed data → add tests → update this doc and `check-data` output.
