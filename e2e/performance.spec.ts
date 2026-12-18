@@ -2,21 +2,23 @@ import { expect, test } from "@playwright/test";
 import { liveDocument, serveArrivals } from "./fixtures";
 
 /**
- * The performance budget for a first visit: the root is now the V2
- * journey-first app, so it is measured as a rider on a mid-range phone on
- * Slow 4G would first see it.
+ * The performance budget for a first visit: the map is the product, so it is
+ * measured as a rider on a mid-range phone on Slow 4G would first see it.
  *
  * Chromium only, through the DevTools protocol: 1.6 Mbps down / 750 kbps up /
  * 150 ms latency (Slow 4G) with the CPU slowed 4x. The page is loaded in a
  * fresh browser context with an empty HTTP cache, and measurement runs from
- * navigation until the V2 Home has painted its heading plus a short settle,
- * so post-paint work does not count against first paint.
+ * navigation until the transit network has drawn (`window.__map` with the
+ * stations layer) plus a short settle, so live-train and tick work after the
+ * map is on screen does not count against first paint.
  *
  * Budgets are deliberately loose - they are a regression guard, not a target:
- * LCP <= 6000 ms, CLS <= 0.1, JS transfer <= 600 KB. The V2 Home is lighter
- * than the classic map because MapLibre is not loaded until Explore; numbers
- * measured here are logged and attached to the report, so a failure shows how
- * far off it is.
+ * LCP <= 6000 ms, CLS <= 0.1, JS transfer <= 600 KB. LCP here is the MapLibre
+ * attribution block: the map itself is a canvas, which LCP does not count, so
+ * the number tracks the map bundle rather than the header. Measured runs land
+ * between 4.4 and 5.0 s under this profile; 6 s keeps that variance from
+ * failing CI while a real regression still blows past it. Numbers measured here are
+ * logged and attached to the report, so a failure shows how far off it is.
  *
  * The whole spec is skipped unless PERF is set (`npm run test:perf`), because
  * throttling makes it several times slower than the rest of the suite. It runs
@@ -106,22 +108,22 @@ test("first load meets the performance budget on Slow 4G", async ({ page, browse
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
-  // The V2 Home has painted: its heading is on screen (the heading text is a
-  // good LCP candidate and means the app chrome is visible). MapLibre is not
-  // loaded on Home, so there is no map canvas to wait for.
+  // The map has painted: MapLibre has the style, our stations layer exists and
+  // the canvas is in the page. Lines are drawn with the stations (the straight
+  // stand-in if the curved geometry is still in flight), so this is the point
+  // the rider sees the network.
   await page.waitForFunction(
     () => {
-      const heading = document.querySelector(".v2-home h1");
-      if (!heading) return false;
-      const rect = heading.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0;
+      const map = (window as { __map?: { getLayer?(id: string): unknown; getCanvas?(): HTMLCanvasElement } }).__map;
+      return !!map && !!map.getCanvas?.() && !!map.getLayer?.("stations-layer");
     },
     null,
     { timeout: 120_000 },
   );
 
   // Let the last paint and any arrive-together chunks settle, without waiting
-  // out post-paint work, which is deliberate and not part of first paint.
+  // out the post-map work (train layer, offline warm-up), which is deliberate
+  // and not part of the first paint.
   await page.waitForTimeout(1_500);
 
   const metrics = await page.evaluate((): Metrics => {

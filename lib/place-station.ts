@@ -40,9 +40,7 @@ export function chooseStationForPlace(
 
   let best: PlaceStation | null = null;
   for (const candidate of nearest) {
-    // Already at the station: `findPath(a, a)` returns null, but walking
-    // straight from there is a valid - and often best - journey.
-    const ride = startCode === candidate.station.code ? { minutes: 0 } : findPath(startCode, candidate.station.code, options);
+    const ride = findPath(startCode, candidate.station.code, options);
     if (!ride) continue;
     const minutes = ride.minutes + walkEstimate(candidate.meters, options.walkSpeed);
     if (!best || minutes < best.minutes - TIE_MINUTES) best = { ...candidate, minutes };

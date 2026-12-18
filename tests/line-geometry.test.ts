@@ -125,16 +125,6 @@ describe("stationLineSegments (the stand-in drawn before the curves arrive)", ()
       });
     }
   });
-
-  it("gives trains placeable straight hops when curved geometry is unavailable", () => {
-    const from = { lat: at("N9").lat, lon: at("N9").lon };
-    const to = { lat: at("N8").lat, lon: at("N8").lon };
-    const track = trackBetween(standIn, "sukhumvit", from, to);
-    expect(track).toEqual([
-      [from.lat, from.lon],
-      [to.lat, to.lon],
-    ]);
-  });
 });
 
 describe("loadLineGeometryInBackground", () => {

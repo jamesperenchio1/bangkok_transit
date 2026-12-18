@@ -21,7 +21,7 @@ async function toList(dialog: import("@playwright/test").Locator) {
 
 test.describe("settings", () => {
   test("choices apply to the map at once and survive a reload", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     const dialog = await openSettings(page);
     await dialog.getByRole("button", { name: /^Map/ }).click();
@@ -39,7 +39,7 @@ test.describe("settings", () => {
   });
 
   test("hiding a line filters it out of the map", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     const dialog = await openSettings(page);
     await dialog.getByRole("button", { name: /^Lines/ }).click();
@@ -48,7 +48,7 @@ test.describe("settings", () => {
   });
 
   test("a line can be hidden from the map and still used for routes, or the other way round", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     const dialog = await openSettings(page);
     await dialog.getByRole("button", { name: /^Lines/ }).click();
@@ -66,7 +66,7 @@ test.describe("settings", () => {
   });
 
   test("reset puts everything back", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await page.getByRole("button", { name: "Settings" }).click();
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("button", { name: /^General/ }).click();
@@ -78,7 +78,7 @@ test.describe("settings", () => {
   });
 
   test("text size applies to the whole page", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     const dialog = await openSettings(page);
     await dialog.getByRole("button", { name: /^General/ }).click();
     const slider = dialog.getByRole("slider", { name: "Text size" });
@@ -87,14 +87,14 @@ test.describe("settings", () => {
   });
 
   test("search finds an advanced option in any section", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     const dialog = await openSettings(page);
     await dialog.getByRole("searchbox", { name: "Search settings" }).fill("walking speed");
     await expect(dialog.getByRole("slider", { name: "Walking speed" })).toBeVisible();
   });
 
   test("every option is in its section, in labelled groups, with nothing hidden behind an advanced switch", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     const dialog = await openSettings(page);
     await dialog.getByRole("button", { name: /^Map/ }).click();
     await expect(dialog.getByRole("heading", { name: "Markers and lines" })).toBeVisible();
@@ -105,7 +105,7 @@ test.describe("settings", () => {
   });
 
   test("a changed option is marked, and its section can be put back on its own", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     const dialog = await openSettings(page);
     const general = dialog.getByRole("button", { name: /^General/ });
     const resetSection = dialog.getByRole("button", { name: "Reset this section" });
@@ -128,7 +128,7 @@ test.describe("settings", () => {
 
   test("on a phone the list and a section are separate screens, with a way back", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/classic");
+    await page.goto("/");
     const dialog = await openSettings(page);
     // The list first; no section's options yet.
     await expect(dialog.getByRole("button", { name: /^Map/ })).toBeVisible();
@@ -147,7 +147,7 @@ test.describe("settings", () => {
       const host = new URL(r.url()).hostname;
       if (host.endsWith("googleapis.com") || host.endsWith("gstatic.com")) google.push(r.url());
     });
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     await page.waitForTimeout(1500);
     expect(google).toEqual([]);
@@ -158,7 +158,7 @@ test.describe("settings", () => {
     page.on("request", (r) => {
       if (r.url().includes("/_next/static/chunks/")) chunks.push(r.url());
     });
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     const before = chunks.length;
     // Strings only the settings catalog contains.
@@ -176,7 +176,7 @@ test.describe("settings", () => {
   });
 
   test("Test sound says what happened", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     const dialog = await openSettings(page);
     await dialog.getByRole("button", { name: /^Station alert/ }).click();
     await dialog.getByRole("button", { name: "Test the alert sound" }).click();
@@ -200,7 +200,7 @@ test.describe("trains while a route is shown", () => {
     await page.waitForFunction(() => !!(window as unknown as { __map?: { getLayer(id: string): unknown } }).__map?.getLayer("live-trains-layer"), null, { timeout: 30_000 });
     await page.waitForTimeout(3000);
   };
-  const ROUTE = "/classic?from=N24&to=CEN"; // most of the Sukhumvit line
+  const ROUTE = "/?from=N24&to=CEN"; // most of the Sukhumvit line
 
   test("only trains on the route are drawn by default", async ({ page }) => {
     await serveArrivals(page, liveDocument);
@@ -217,7 +217,7 @@ test.describe("trains while a route is shown", () => {
       // Unconditional: the fixtures' own default seeds the key first.
       localStorage.setItem("bts:settings:v1", JSON.stringify({ otherTrains: "dim", onlinePlaces: false }));
     });
-    await page.goto("/classic?from=N8&to=N5"); // a short stretch: most trains are elsewhere
+    await page.goto("/?from=N8&to=N5"); // a short stretch: most trains are elsewhere
     await mapReady(page);
     await settled(page);
     await expect.poll(async () => (await trains(page)).includes(false), { timeout: 30_000 }).toBe(true);

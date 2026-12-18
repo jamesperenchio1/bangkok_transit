@@ -5,6 +5,7 @@ import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
 import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
+import { GooglePlaceMap } from "@/components/GooglePlaceMap";
 import { readableTextColor } from "@/lib/line-colors";
 import { LineChips } from "@/components/LineChips";
 import { stationName, useT } from "@/lib/i18n";
@@ -96,6 +97,7 @@ export function PlaceCard({ place, ...route }: { place: Place } & CardRouteState
           </p>
         )}
       </div>
+      <GooglePlaceMap place={place} />
       <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-700 dark:text-neutral-300">
         {route.startCode ? t.placeStation : t.placeNearest}:
         <span
