@@ -5,6 +5,8 @@
 // hit with a thumb. Each records a finding whether it passes or fails.
 
 const HEADER_BUDGET_PX = 64;
+// With a trip, the header is its From and To fields, stacked: two 44px targets.
+const TRIP_HEADER_BUDGET_PX = 104;
 const MIN_TARGET_PX = 44;
 
 async function measureLayout(page) {
@@ -12,6 +14,7 @@ async function measureLayout(page) {
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
     header: document.querySelector("header")?.getBoundingClientRect().height ?? 0,
+    hasTrip: !!document.querySelector("header [data-trip-bar]"),
   }));
 }
 
@@ -29,9 +32,10 @@ export async function checkLayout(session, widths = [390]) {
     });
   }
   const last = measured[measured.length - 1];
-  session.check("layout.header-height", last.header <= HEADER_BUDGET_PX, {
+  const budget = last.hasTrip ? TRIP_HEADER_BUDGET_PX : HEADER_BUDGET_PX;
+  session.check("layout.header-height", last.header <= budget, {
     severity: "major",
-    data: { header: Math.round(last.header), budget: HEADER_BUDGET_PX },
+    data: { header: Math.round(last.header), budget: budget },
   });
   reporter.say(persona, "layout", { measured });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -316,7 +316,7 @@ export function ReportIssue({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border border-neutral-300 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 ${className ?? ""}`}
+        className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-neutral-300 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 ${className ?? ""}`}
       >
         <AlertTriangle size={12} aria-hidden="true" />
         {label ?? t.report}

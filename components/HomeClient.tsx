@@ -2,14 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, ArrowLeftRight, ArrowRight, Navigation, WifiOff, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, WifiOff } from "lucide-react";
 import { stationsByCode, type Station } from "@/data/stations";
 import { fareText, RoutePanel, type RoutePanelState } from "@/components/RoutePanel";
-import { StationSearch } from "@/components/StationSearch";
+import { StationSearch, type SearchField } from "@/components/StationSearch";
+import { TripBar } from "@/components/planner/TripBar";
+import { Chips, chipClass, HomeDock, NearestChip, WhereTo } from "@/components/planner/HomeDock";
+import { routeOptions as findRouteOptions } from "@/lib/itinerary";
+import { chooseStationForPlace } from "@/lib/place-station";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { InstallHint } from "@/components/InstallHint";
 import { MapLegend } from "@/components/MapLegend";
-import { ReportIssue } from "@/components/ReportIssue";
 import { StopAlertBanner } from "@/components/StopAlertControl";
 import { useStopAlert } from "@/lib/use-stop-alert";
 import { findPath, linesInTheWay, walkEstimate } from "@/lib/transit-graph";
@@ -92,6 +95,13 @@ function OfflineBanner() {
   );
 }
 
+/** Closer than this, the answer is to walk. */
+const WALK_ONLY_METERS = 800;
+
+function walkable(from: { lat: number; lon: number }, to: { lat: number; lon: number }): boolean {
+  return haversineMeters([from.lat, from.lon], [to.lat, to.lon]) <= WALK_ONLY_METERS;
+}
+
 /**
  * `children` is the page's server-rendered, screen-reader-only SEO block
  * (`SeoContent`). It arrives as a prop rather than an import so that its data
@@ -120,10 +130,13 @@ export function HomeClient({
   const [sheetOpen, setSheetOpen] = useState(false);
   // /v2's station sheet, and the browser-back layer that closes it.
   const [stationSheet, setStationSheet] = useState<Station | null>(null);
-  // Bumped to make the search palette close itself: it owns its open state.
-  const [closeSearch, setCloseSearch] = useState(0);
+  // Which end of the trip the search is choosing, if it is open.
+  const [field, setField] = useState<SearchField | null>(null);
+  // The start came from the device's position, so the walk to it is part of
+  // the trip however long, and it moves when the destination does.
+  const [fromMe, setFromMe] = useState(false);
+  const [selected, setSelected] = useState(0);
   const [focusStation, setFocusStation] = useState<Station | null>(null);
-  const [focusPlace, setFocusPlace] = useState<Place | null>(null);
   // The place a route ends (or starts) at. Kept beside the station so the last
   // walk can be shown and measured, and cleared when a plain station is picked.
   const [startPlace, setStartPlace] = useState<Place | null>(null);
@@ -210,7 +223,7 @@ export function HomeClient({
     apply();
     return useSettingsStore.subscribe(apply);
   }, []);
-  const { compactHeader, showFare, fewerChanges, avoidWalking, unusedLines, walkSpeed, changeMinutes, mapProvider } =
+  const { showFare, fewerChanges, avoidWalking, unusedLines, walkSpeed, changeMinutes, mapProvider } =
     useSettingsStore((s) => s.settings);
   const { provider: activeMap, fellBack } = chooseMap({
     chosen: mapProvider,
@@ -235,7 +248,16 @@ export function HomeClient({
     /* eslint-disable react-hooks/set-state-in-effect */
     const sharedLang = params.get("lang");
     if (sharedLang === "en" || sharedLang === "th") useLangStore.getState().setLang(sharedLang);
-    if (from) setStart(from);
+    if (from) {
+      setStart(from);
+      const name = params.get("fromName");
+      const lat = Number(params.get("fromLat") ?? NaN);
+      const lon = Number(params.get("fromLon") ?? NaN);
+      if (name && Number.isFinite(lat) && Number.isFinite(lon)) {
+        setStartPlace({ id: "shared-from", name, detail: "", kind: "place", lat, lon });
+      }
+    }
+    if (from && to) setSheetOpen(false);
     if (to && to.code !== from?.code) {
       setDestination(to);
       // A shared link can end at a place, not a station: restore the last
@@ -294,12 +316,27 @@ export function HomeClient({
       params.delete("toLat");
       params.delete("toLon");
     }
+    if (startPlace) {
+      params.set("fromName", startPlace.name);
+      params.set("fromLat", String(startPlace.lat));
+      params.set("fromLon", String(startPlace.lon));
+    } else {
+      params.delete("fromName");
+      params.delete("fromLat");
+      params.delete("fromLon");
+    }
     params.delete("near");
     const query = params.toString();
     // `history.state` carries the back-layer tags pushed by open sheets;
     // replaceState must keep them, or back would stop closing the top layer.
-    window.history.replaceState(window.history.state, "", query ? `?${query}` : window.location.pathname);
-  }, [urlRead, start, destination, destinationPlace]);
+    const mirror = () =>
+      window.history.replaceState(window.history.state, "", query ? `?${query}` : window.location.pathname);
+    mirror();
+    // Going back closes a layer and lands on an entry with an older query:
+    // bring its address up to date, or a reload would lose the trip.
+    window.addEventListener("popstate", mirror);
+    return () => window.removeEventListener("popstate", mirror);
+  }, [urlRead, start, destination, startPlace, destinationPlace]);
 
   // The dot follows every fix; anything that decides something for the rider
   // (nearest station, stop alerts) waits for `settled`, so a jittery fix can't
@@ -309,15 +346,19 @@ export function HomeClient({
     [settled],
   );
 
-  // Resolve a "route from here" shortcut once, after the position is trusted.
+  // Fill in the start from the position, as soon as it is trusted: a "route
+  // from here" link, or a destination chosen before the first fix arrived.
   useEffect(() => {
-    if (!nearRequested || !nearest) return;
+    if (!nearRequested || !nearest || !settled) return;
+    const origin = destination ? chooseStationForPlace(destination.code, settled).station : nearest.station;
     /* eslint-disable react-hooks/set-state-in-effect */
-    setStart(nearest.station);
+    setStart(origin);
     setStartPlace(null);
+    setFromMe(true);
     setNearRequested(false);
+    if (destination) setSheetOpen(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [nearRequested, nearest]);
+  }, [nearRequested, nearest, settled, destination]);
 
   // The route is derived, not staged: as soon as both ends exist the path is
   // highlighted. There is no separate confirm step to get stuck on.
@@ -325,10 +366,25 @@ export function HomeClient({
     () => ({ fewerChanges, avoidWalking, unusedLines, walkSpeed, changeMinutes }),
     [fewerChanges, avoidWalking, unusedLines, walkSpeed, changeMinutes],
   );
-  const path = useMemo(
+  const basePath = useMemo(
     () => (start && destination ? findPath(start.code, destination.code, routeOptions) : null),
     [start, destination, routeOptions],
   );
+  const fares = useFares(basePath !== null);
+  const options = useMemo(
+    () => (start && destination ? findRouteOptions(start.code, destination.code, { base: routeOptions, fares }) : []),
+    [start, destination, routeOptions, fares],
+  );
+  // A new trip (or new preferences) goes back to the recommended route.
+  const tripKey = `${start?.code}|${destination?.code}|${JSON.stringify(routeOptions)}`;
+  const [shownTrip, setShownTrip] = useState(tripKey);
+  if (shownTrip !== tripKey) {
+    setShownTrip(tripKey);
+    setSelected(0);
+  }
+  // The recommended route keeps its identity when fares arrive, so the map
+  // does not redraw and re-fit for nothing.
+  const path = selected === 0 ? basePath : (options[selected]?.path ?? basePath);
   // When the destination was picked as a place, the trip ends with a walk from
   // the station chosen for it (lib/place-station.ts) to the place itself.
   const finalWalk = useMemo<FinalWalk | null>(() => {
@@ -356,50 +412,107 @@ export function HomeClient({
     return { ...finalWalk, path: walkingRoute.path, meters: walkingRoute.meters, minutes: walkingRoute.minutes };
   }, [finalWalk, walkingRoute]);
   const firstWalk = useMemo<FinalWalk | null>(() => {
-    if (!start || !position || startPlace) return null;
-    const meters = haversineMeters([start.lat, start.lon], [position.lat, position.lon]);
-    if (meters > 1500) return null;
+    const origin = startPlace ?? settled;
+    if (!start || !origin) return null;
+    const meters = haversineMeters([start.lat, start.lon], [origin.lat, origin.lon]);
+    // A start picked by hand while standing somewhere else is being planned
+    // from elsewhere: no walk from here belongs to it.
+    if (meters < 40 || (!startPlace && !fromMe && meters > 1500)) return null;
     return {
-      from: { lat: position.lat, lon: position.lon },
+      from: { lat: origin.lat, lon: origin.lon },
       to: { lat: start.lat, lon: start.lon },
       meters,
       minutes: walkEstimate(meters, walkSpeed),
       name: stationName(start, lang),
     };
-  }, [start, position, startPlace, walkSpeed, lang]);
-  // Door-to-door time now includes the wait for the first train (live when
-  // BTS data is fresh, otherwise half the line's headway). Same helper as
-  // the route sheet, so the header and the sheet cannot disagree.
+  }, [start, settled, startPlace, fromMe, walkSpeed, lang]);
+  // Door-to-door time: the same helper as the route sheet, so the dock and the
+  // sheet cannot disagree.
   const firstLeg = path ? firstRideLeg(path) : null;
   const firstArrivals = useArrivals(firstLeg?.station.code ?? null);
-  const timing = path ? tripTiming(path, firstArrivals.data, firstArrivals.now) : null;
-  // Walk estimates are fractional; riders read whole minutes.
-  const totalMinutes = Math.round((timing?.minutes ?? path?.minutes ?? 0) + (shownFinalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0));
+  const timing = path
+    ? tripTiming(path, firstArrivals.data, firstArrivals.now, {
+        accessMinutes: firstWalk?.minutes,
+        egressMinutes: shownFinalWalk?.minutes,
+      })
+    : null;
+  const totalMinutes = timing?.totalMinutes ?? 0;
 
   // No route, but only because of lines turned off for routes: say which.
   const blockedBy = useMemo(
     () => (start && destination && !path ? linesInTheWay(start.code, destination.code, routeOptions) : []),
     [start, destination, path, routeOptions],
   );
-  const fares = useFares(path !== null && showFare);
   const fareLine = showFare ? fareText(t, computeFare(path, fares)) : "";
 
   const handleSetStart = (station: Station, place?: Place) => {
     tapFeedback();
     setStart(station);
     setStartPlace(place ?? null);
+    setFromMe(false);
+    setNearRequested(false);
     if (destination?.code === station.code) {
       setDestination(null);
       setDestinationPlace(null);
+    } else if (destination) {
+      setSheetOpen(true);
     }
   };
 
   const handleSetDestination = (station: Station, place?: Place) => {
-    if (start?.code === station.code) return;
+    // With no start of the rider's own choosing, they are starting from here.
+    const automatic = !start || fromMe;
+    if (!automatic && start.code === station.code) return;
     tapFeedback();
     setDestination(station);
     setDestinationPlace(place ?? null);
-    setSheetOpen(true);
+    if (!automatic) {
+      setSheetOpen(true);
+    } else if (settled && walkable(settled, place ?? station)) {
+      // Already there: a train would take the rider away and bring them back.
+      setStart(null);
+      setStartPlace(null);
+      setNearRequested(false);
+      setSheetOpen(false);
+    } else if (settled) {
+      setStart(chooseStationForPlace(station.code, settled, routeOptions).station);
+      setStartPlace(null);
+      setFromMe(true);
+      setSheetOpen(true);
+    } else if (geoError === "denied" || geoError === "unsupported") {
+      // Nothing to assume: ask.
+      setField("from");
+    } else {
+      setNearRequested(true);
+    }
+  };
+
+  /** A searched place becomes the destination, through the station that gets there soonest. */
+  const goToPlace = (place: Place) => {
+    // Beside the place already, the station shown is simply its nearest: any
+    // "best to ride to" from here would be a round trip.
+    const origin =
+      start && !fromMe ? start : settled && !walkable(settled, place) ? nearestStation(settled.lat, settled.lon).station : null;
+    handleSetDestination(chooseStationForPlace(origin?.code ?? null, place, routeOptions).station, place);
+  };
+
+  const startAtPlace = (place: Place) => {
+    handleSetStart(chooseStationForPlace(destination?.code ?? null, place, routeOptions).station, place);
+  };
+
+  const startHere = () => {
+    if (!settled) return;
+    tapFeedback();
+    const origin = destination ? chooseStationForPlace(destination.code, settled, routeOptions) : null;
+    const station = origin?.station ?? nearestStation(settled.lat, settled.lon).station;
+    setStart(station);
+    setStartPlace(null);
+    setFromMe(true);
+    setNearRequested(false);
+    if (destination) setSheetOpen(true);
+    // Open the station card too, so the rider can see its live trains before
+    // choosing where to go. Not over a route: it would fight its framing.
+    else setFocusStation({ ...station });
   };
 
   // Tapping a station only opens its info card (a MapLibre popup). It never
@@ -409,16 +522,12 @@ export function HomeClient({
     setSheetOpen(false);
   };
 
-  // /v2: a station tap opens the native sheet instead of a map card, and takes
-  // over the screen from the search palette (which owns its own open state).
-  // The sheet stays open after Start/Destination is set, so the rider sees
-  // their choice land on it. The route sheet is left alone on purpose: closing
-  // it here would race its history entry against the sheet's new one, and the
-  // station sheet is simply drawn above it.
-  const handleStationOpen = (station: Station) => {
-    setCloseSearch((n) => n + 1);
-    setStationSheet(station);
-  };
+  // /v2: a station tap opens the native sheet instead of a map card. The sheet
+  // stays open after Start/Destination is set, so the rider sees their choice
+  // land on it. The route sheet is left alone on purpose: closing it here would
+  // race its history entry against the sheet's new one, and the station sheet
+  // is simply drawn above it.
+  const handleStationOpen = (station: Station) => setStationSheet(station);
 
   const clearRoute = () => {
     setStart(null);
@@ -426,6 +535,8 @@ export function HomeClient({
     setStartPlace(null);
     setDestinationPlace(null);
     setSheetOpen(false);
+    setFromMe(false);
+    setNearRequested(false);
   };
 
   // A fresh object each time so picking the same station twice still
@@ -435,19 +546,18 @@ export function HomeClient({
     setSheetOpen(false);
   };
 
-  // A searched place (mall, hospital, address): the map shows it with its
-  // nearest station, from where the rider can start or end a route.
-  const handlePlaceSelect = (place: Place) => {
-    setFocusPlace({ ...place });
-    setSheetOpen(false);
-  };
-
   const swapRoute = () => {
     setStart(destination);
     setDestination(start);
     setStartPlace(destinationPlace);
     setDestinationPlace(startPlace);
+    setFromMe(false);
   };
+
+  const walkOnly =
+    !start && destination && settled && walkable(settled, destinationPlace ?? destination)
+      ? haversineMeters([settled.lat, settled.lon], [(destinationPlace ?? destination).lat, (destinationPlace ?? destination).lon])
+      : null;
 
   const panelState: RoutePanelState | null = useMemo(() => {
     if (start && destination) return { mode: "route", start, destination, path, blockedBy, finalWalk: shownFinalWalk, firstWalk };
@@ -457,15 +567,18 @@ export function HomeClient({
   const startCode = start?.code ?? null;
   const destinationCode = destination?.code ?? null;
   const hasRoute = start !== null && destination !== null;
+  const planning = start !== null || destination !== null;
   const stopAlert = useStopAlert(path, settled);
 
-  const subtitle = !start && !destination
-    ? t.hintIdle
-    : start && !destination
-      ? t.hintStartSet
-      : !start && destination
-        ? t.hintDestSet
-        : t.hintRoute;
+  const locating = nearRequested && !geoError;
+  const fromLabel = start
+    ? fromMe
+      ? `${t.myLocation} · ${stationName(start, lang)}`
+      : (startPlace?.name ?? stationName(start, lang))
+    : locating
+      ? t.findingYou
+      : null;
+  const toLabel = destination ? (destinationPlace?.name ?? stationName(destination, lang)) : null;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -475,93 +588,32 @@ export function HomeClient({
       >
         {t.skipToMap}
       </a>
-      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-neutral-200 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
-        <div className="min-w-0 flex-1 px-1">
-          <h1 className="truncate text-[15px] font-semibold leading-tight">{t.appTitle}</h1>
-          {hasRoute && start && destination ? (
-            <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
-              <span lang={lang} title={stationName(start, lang)}>{stationName(start, lang)}</span>
-              <span aria-hidden="true"> → </span>
-              <span lang={lang} title={stationName(destination, lang)}>{stationName(destination, lang)}</span>
-              {path && <span> · {t.aboutMinutes(totalMinutes)}</span>}
-              {path && fareLine && <span data-testid="header-fare"> · {fareLine}</span>}
-            </p>
-          ) : start || destination ? (
-            <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
-              {start && !destination ? (
-                <>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.start}:</span>{" "}
-                  <span lang={lang}>{stationName(start, lang)}</span>
-                  <span> · {t.hintStartSet}</span>
-                </>
-              ) : (
-                <>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.destination}:</span>{" "}
-                  <span lang={lang}>{stationName(destination!, lang)}</span>
-                  <span> · {t.hintDestSet}</span>
-                </>
-              )}
-            </p>
-          ) : (
-            !compactHeader && (
-              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">{subtitle}</p>
-            )
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {hasRoute && (
-            <button
-              onClick={swapRoute}
-              aria-label={t.swap}
-              title={t.swap}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-            >
-              <ArrowLeftRight size={16} aria-hidden="true" />
-            </button>
-          )}
-          {hasRoute && (
-            <button
-              onClick={clearRoute}
-              aria-label={t.clear}
-              title={t.clear}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          )}
-          <LangToggle />
-          <ReportIssue
-            trigger="header"
-            context={{
-              lang,
-              mapProvider: loadedMap,
-              startCode: start?.code ?? null,
-              destinationCode: destination?.code ?? null,
-              focusStationCode: focusStation?.code ?? null,
-              routeMinutes: path ? totalMinutes : null,
-              routeChanges: path?.changes ?? null,
-            }}
-          />
-          <StationSearch
-            onSelectStation={handleSearchSelect}
-            onSelectPlace={handlePlaceSelect}
-            closeSignal={closeSearch}
-          />
-          <SettingsMenu />
-        </div>
+      <header className="shrink-0 border-b border-neutral-200 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
+        {planning ? (
+          <>
+            <h1 className="sr-only">{t.appTitle}</h1>
+            <TripBar
+              from={fromLabel}
+              to={toLabel}
+              onFrom={() => setField("from")}
+              onTo={() => setField("to")}
+              onSwap={swapRoute}
+              canSwap={planning}
+              onClear={clearRoute}
+            />
+          </>
+        ) : (
+          <div className="flex min-h-12 items-center gap-1">
+            <h1 className="min-w-0 flex-1 truncate px-1 text-base font-semibold">{t.appTitle}</h1>
+            <LangToggle />
+            <SettingsMenu />
+          </div>
+        )}
       </header>
-      {/* Operator line colours as a hairline under the header: brand, not data. */}
-      <div
-        aria-hidden="true"
-        className="h-[3px] shrink-0"
-        style={{
-          background:
-            "linear-gradient(90deg,#76b729 0 16.6%,#00a651 0 33.3%,#1e4d9b 0 50%,#7b3f98 0 66.6%,#e0679a 0 83.3%,#c8102e 0)",
-        }}
-      />
 
       <OfflineBanner />
-      <InstallHint />
+      {/* Only once the app has been useful: a first visit has one job. */}
+      {recentTrips.length > 0 && !planning && <InstallHint />}
       <StopAlertBanner alert={stopAlert} />
 
       <main id="map" tabIndex={-1} aria-label={t.mapRegion} className="relative isolate flex-1 overflow-hidden overflow-clip outline-none">
@@ -572,33 +624,6 @@ export function HomeClient({
             className="pointer-events-none absolute inset-x-0 top-0 z-[1001] h-0.5 overflow-hidden bg-neutral-200 dark:bg-neutral-800"
           >
             <div className="h-full w-1/3 animate-[progress-slide_1.1s_ease-in-out_infinite] bg-green-700" />
-          </div>
-        )}
-        {!hasRoute && recentTrips.length > 0 && (
-          <div className="absolute inset-x-0 top-2 z-[999] flex gap-2 overflow-x-auto px-3">
-            {recentTrips.map((tr) => {
-              const fromS = stationsByCode.get(tr.from);
-              const toS = stationsByCode.get(tr.to);
-              if (!fromS || !toS) return null;
-              return (
-                <button
-                  key={`${tr.from}-${tr.to}`}
-                  onClick={() => { tapFeedback(); setStart(fromS); setDestination(toS); setSheetOpen(true); }}
-                  className="shrink-0 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-sm hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-                >
-                  {stationName(fromS, lang)} → {stationName(toS, lang)}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {/* Floats over the map instead of sitting above it: as a block in the
-            flow it pushed the whole map down when the permission answer
-            arrived (layout shift). left-14 clears the zoom buttons. */}
-        {geoError === "denied" && (
-          <div role="status" className="absolute left-14 right-2 top-2 z-[1002] flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 shadow-md dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-            <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-            {t.locationDenied}
           </div>
         )}
         {/* Painted from the build-time HTML, so the network is visible
@@ -630,7 +655,6 @@ export function HomeClient({
             pathOptions={routeOptions}
             userPosition={position}
             focusStation={focusStation}
-            focusPlace={focusPlace}
             sheetOpen={sheetOpen && hasRoute}
             onLoad={() => setLoadedMap("google")}
             onError={() => setGoogleFailed(true)}
@@ -649,54 +673,105 @@ export function HomeClient({
             pathOptions={routeOptions}
             userPosition={position}
             focusStation={focusStation}
-            focusPlace={focusPlace}
             sheetOpen={sheetOpen && hasRoute}
             onLoad={() => setLoadedMap("standard")}
           />
         )}
 
-        {nearest && !hasRoute && (
-          <button
-            onClick={() => {
-              tapFeedback();
-              setStart(nearest.station);
-              setStartPlace(null);
-              // Open the station card too, so the rider can confirm the
-              // platform and see the live trains before choosing a destination.
-              setFocusStation({ ...nearest.station });
-              // remember the walk from the rider to the station
-              if (settled) {
-                // stored via state below; we reuse userPosition via a temp? We'll compute in HomeClient as firstWalk
-              }
-            }}
-            className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+2.5rem)] z-[1000] mx-auto flex min-h-11 w-fit max-w-[90%] items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 shadow-lg hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
-          >
-            <Navigation size={14} className="shrink-0 text-blue-700 dark:text-blue-400" aria-hidden="true" />
-            <span className="truncate">
-              {t.nearest}: {stationName(nearest.station, lang)} — {t.startRoute}
-            </span>
-            <span className="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">
-              {distanceLabel(nearest.meters)}
-            </span>
-          </button>
-        )}
-
-        {hasRoute && !sheetOpen && (
-          <button
-            onClick={() => setSheetOpen(true)}
-            className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+2.5rem)] z-[1000] mx-auto flex min-h-11 w-fit items-center gap-1.5 rounded-full bg-green-700 px-4 py-2 text-sm font-medium text-white shadow-lg hover:bg-green-800"
-          >
-            {t.viewRoute} <ArrowRight size={15} aria-hidden="true" />
-          </button>
-        )}
-        <MapLegend />
+        {/* Not over a route: the sheet names its lines, and the space is the map's. */}
+        {!hasRoute && <MapLegend />}
       </main>
+
+      {!(sheetOpen && hasRoute) && (
+        <HomeDock>
+          {geoError === "denied" && (
+            <p role="status" className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              {t.locationDenied}
+            </p>
+          )}
+          {walkOnly !== null && (
+            <p role="status" className="text-base font-semibold">
+              {t.walkOnly(distanceLabel(walkOnly, lang))}
+            </p>
+          )}
+          {hasRoute ? (
+            <button
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-green-700 px-4 text-base font-semibold text-white hover:bg-green-800"
+            >
+              {t.viewRoute} <ArrowRight size={18} aria-hidden="true" />
+              {path && (
+                <span data-testid="header-fare" className="text-sm font-normal">
+                  {[t.aboutMinutes(totalMinutes), fareLine].filter(Boolean).join(" · ")}
+                </span>
+              )}
+            </button>
+          ) : destination ? (
+            <button
+              type="button"
+              onClick={() => setField("from")}
+              className="min-h-14 w-full rounded-2xl bg-green-700 px-4 text-base font-semibold text-white hover:bg-green-800"
+            >
+              {locating ? `${t.findingYou} ${t.chooseStart}` : t.chooseStart}
+            </button>
+          ) : (
+            <WhereTo onClick={() => setField("to")} />
+          )}
+          {!hasRoute && (nearest || (!planning && recentTrips.length > 0)) && (
+            <Chips>
+              {nearest && !start && (
+                <NearestChip
+                  label={`${t.nearest}: ${stationName(nearest.station, lang)} — ${t.startRoute}`}
+                  distance={distanceLabel(nearest.meters)}
+                  onClick={startHere}
+                />
+              )}
+              {!planning &&
+                recentTrips.map((tr) => {
+                  const fromS = stationsByCode.get(tr.from);
+                  const toS = stationsByCode.get(tr.to);
+                  if (!fromS || !toS) return null;
+                  return (
+                    <button
+                      key={`${tr.from}-${tr.to}`}
+                      type="button"
+                      onClick={() => {
+                        tapFeedback();
+                        setStart(fromS);
+                        setDestination(toS);
+                        setSheetOpen(true);
+                      }}
+                      className={chipClass}
+                    >
+                      {stationName(fromS, lang)} → {stationName(toS, lang)}
+                    </button>
+                  );
+                })}
+            </Chips>
+          )}
+        </HomeDock>
+      )}
+
+      <StationSearch
+        field={field}
+        onClose={() => setField(null)}
+        onMyLocation={field === "from" && settled ? startHere : undefined}
+        onShowStation={handleSearchSelect}
+        onSelectStation={(station) => (field === "from" ? handleSetStart(station) : handleSetDestination(station))}
+        onSelectPlace={(place) => (field === "from" ? startAtPlace(place) : goToPlace(place))}
+      />
 
       <RoutePanel
         state={sheetOpen ? panelState : null}
         userPosition={position}
         stopAlert={stopAlert}
+        options={options}
+        selected={selected}
+        onSelectOption={setSelected}
         onClose={() => setSheetOpen(false)}
+        onFocusStation={(station) => setFocusStation({ ...station })}
         onUseLines={(lines) =>
           useSettingsStore.getState().update({ unusedLines: unusedLines.filter((l) => !lines.includes(l)) })
         }

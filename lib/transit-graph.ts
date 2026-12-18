@@ -61,6 +61,8 @@ export interface PathLeg {
   isChange: boolean;
   /** Walking distance for a "walk" leg, in meters. */
   walkMeters?: number;
+  /** Estimated minutes from setting off at the first station to reaching this one. */
+  atMinutes?: number;
 }
 
 export interface PathResult {
@@ -330,6 +332,7 @@ export function findPath(fromCode: string, toCode: string, options: PathOptions 
     line: state.line,
     service: state.service,
     isChange: false,
+    atMinutes: realMinutes.get(stateKey(state)) ?? 0,
     ...(state.mode === "walk" && meters !== undefined && { walkMeters: Math.round(meters) }),
   }));
 

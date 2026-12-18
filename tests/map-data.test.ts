@@ -124,12 +124,12 @@ describe("camera helpers", () => {
 
   it("leaves room for the route sheet, but never pads the whole map away", () => {
     const closed = routeFitPadding(false, 800, 700, 800);
-    expect(closed).toEqual({ top: 40, left: 40, right: 40, bottom: 96 });
-    // The sheet covers the bottom 70% of an 800 px window (560 px) plus 24 px of air, but the
+    expect(closed).toEqual({ top: 40, left: 40, right: 40, bottom: 40 });
+    // The sheet covers the bottom 60% of an 800 px window (480 px) plus 24 px of air, but the
     // padding never exceeds what leaves 120 px of map to fit into: 700 - 120.
-    expect(routeFitPadding(true, 800, 700, 800).bottom).toBe(580);
+    expect(routeFitPadding(true, 800, 700, 800).bottom).toBe(504);
     // A short map: the sheet would cover 60 px (+24), capped to leave 120 px of the 200.
-    expect(routeFitPadding(true, 300, 200, 800).bottom).toBe(80);
+    expect(routeFitPadding(true, 380, 200, 800).bottom).toBe(80);
     // A very short map cannot give up even that much; the floor is 40.
     expect(routeFitPadding(true, 300, 100, 800).bottom).toBe(40);
   });
@@ -137,9 +137,9 @@ describe("camera helpers", () => {
 
 describe("trainScale", () => {
   it("grows with zoom between the stops, and scales with the size setting", () => {
-    expect(trainScale(5, 1)).toBeCloseTo(0.5);
-    expect(trainScale(9, 1)).toBeCloseTo(0.5);
-    expect(trainScale(10.5, 1)).toBeCloseTo(0.575);
+    expect(trainScale(5, 1)).toBeCloseTo(0.28);
+    expect(trainScale(9, 1)).toBeCloseTo(0.28);
+    expect(trainScale(10.5, 1)).toBeCloseTo(0.355);
     expect(trainScale(17, 1)).toBeCloseTo(1);
     expect(trainScale(30, 1)).toBeCloseTo(1);
     expect(trainScale(12, 1.3)).toBeCloseTo(0.65 * 1.3);

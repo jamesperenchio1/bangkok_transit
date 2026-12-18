@@ -7,7 +7,7 @@ test.describe("navigation and search", () => {
 
   test("a shared link opens straight into the route", async ({ page }) => {
     await page.goto("/?from=W1&to=E1");
-    const hint = page.getByRole("banner").locator("p").first();
+    const hint = page.getByRole("banner");
     await expect(hint).toContainText("National Stadium");
     await expect(hint).toContainText("Chit Lom");
     await page.getByRole("button", { name: "View route" }).click();
@@ -35,7 +35,7 @@ test.describe("navigation and search", () => {
   test("garbage in the link is ignored, not a crash", async ({ page }) => {
     await page.goto("/?from=ZZZ&to=QQQ");
     await expect(page.getByRole("heading", { name: "Bangkok Transit" })).toBeVisible();
-    await expect(page.getByText("Tap a station, then choose Start or Destination")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Where to/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "View route" })).toHaveCount(0);
     await mapReady(page);
   });
@@ -53,8 +53,8 @@ test.describe("navigation and search", () => {
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("zzzzqq");
     // Shown on screen and announced (a second, screen-reader-only copy).
-    await expect(page.locator("p:not([role=status])", { hasText: "No stations found." })).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "No stations found." })).toBeAttached();
+    await expect(page.locator("p:not([role=status])", { hasText: "Nothing found. Try another name." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Nothing found. Try another name." })).toBeAttached();
     await expect(page.getByRole("option")).toHaveCount(0);
   });
 
@@ -92,7 +92,9 @@ test.describe("navigation and search", () => {
     await page.keyboard.press("ArrowUp");
     await expect(chitLom).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
-    await expect(page.locator(".maplibregl-popup").getByText("Chit Lom", { exact: true })).toBeVisible();
+    // The start is the device's own position, so the trip is planned at once.
+    await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe("E1");
+    await expect(page.getByRole("dialog", { name: /Route from .* to Chit Lom/ })).toBeVisible();
   });
 
   test("the search panel lists every station by line until you type, and closes on Escape", async ({ page }) => {
@@ -129,6 +131,7 @@ test.describe("location denied", () => {
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("siam");
     await page.getByRole("option").first().click();
-    await expect(page.locator(".maplibregl-popup").getByText("Siam", { exact: true })).toBeVisible();
+    // Without a position the start is asked for, not guessed.
+    await expect(page.getByRole("button", { name: /Choose where you start/ }).last()).toBeVisible();
   });
 });

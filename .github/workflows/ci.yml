@@ -56,6 +56,12 @@ jobs:
       # an agent session, but a single retry costs nothing and means a nudge
       # can never redden the pipeline.
       - run: npm run build || npm run build
+        env:
+          # The shards reuse this build (E2E_PREBUILT), so it needs the same
+          # dummy key playwright.config.ts gives a local build; without one the
+          # app never offers online place search and the mocked-Places tests
+          # have nothing to intercept. This artifact is never deployed.
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: e2e-test-key
       - uses: actions/upload-artifact@v7
         with:
           name: site-out

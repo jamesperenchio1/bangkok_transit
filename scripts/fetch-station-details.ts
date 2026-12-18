@@ -12,7 +12,7 @@
  * What it writes:
  *  - data/stations.json: optional `exits` (only stations whose entrances OSM
  *    actually maps) and `landmark` (one nearby well-known place).
- *  - data/places.json: up to 400 named places for instant offline search,
+ *  - data/places.json: up to 800 named places for instant offline search,
  *    each tied to its nearest station and straight-line walk distance.
  *
  * Exit numbers are only ever taken from OSM (`ref`, or a numeric `name` such
@@ -134,7 +134,7 @@ const ENTRANCE_RADIUS = 300;
 const LANDMARK_RADIUS = 700;
 const PLACE_RADIUS = 2000;
 const MAX_EXITS = 8;
-const MAX_PLACES = 400;
+const MAX_PLACES = 800;
 
 const R = 6_371_000;
 const RAD = Math.PI / 180;

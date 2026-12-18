@@ -110,7 +110,7 @@ test.describe("when the basemap is slow or missing", () => {
     // And it is operable: search finds a station and its card opens.
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("siam");
-    await page.getByRole("option").first().click();
+    await page.getByRole("button", { name: /map and live times/ }).click();
     await expect(page.locator(".maplibregl-popup").getByText("Siam", { exact: true })).toBeVisible();
     forgiveNetworkErrors(problems);
   });

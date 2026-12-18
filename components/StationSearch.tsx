@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
-import { MapPin, Search, X } from "lucide-react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useLayoutEffect } from "react";
+import { ChevronRight, LocateFixed, Map as MapIcon, MapPin, X } from "lucide-react";
 import { codeAliases, shownCode, stations, stationsByCode, type Station } from "@/data/stations";
 import { LINE_COLORS, LINE_NAMES } from "@/lib/line-colors";
 import { stationsByLine } from "@/lib/station-groups";
@@ -13,15 +13,18 @@ import { googleMapsKey } from "@/lib/google-maps";
 import { useSettingsStore } from "@/lib/settings-store";
 import { useBackLayer } from "@/lib/use-back-layer";
 
+export type SearchField = "from" | "to";
+
 export interface StationSearchProps {
+  /** Which end of the trip is being chosen; null while the search is closed. */
+  field: SearchField | null;
+  onClose: () => void;
+  /** Set when choosing a start and the device knows where it is. */
+  onMyLocation?: () => void;
+  /** The station's card on the map (live times, exits) instead of routing to it. */
+  onShowStation: (station: Station) => void;
   onSelectStation: (station: Station) => void;
   onSelectPlace: (place: Place) => void;
-  /**
-   * Bumped by the page when something else takes over the screen (a station
-   * tapped on the map in /v2). The palette closes itself, since it owns its
-   * own open state.
-   */
-  closeSignal?: number;
 }
 
 /** One keyboard-navigable list: stations first, then places found online. */
@@ -157,13 +160,12 @@ function SearchResultEta({ station }: { station: Station }) {
 const RECENTS_KEY = "bts:search-recents:v1";
 type RecentEntry = { kind: "station"; code: string } | { kind: "place"; place: Place };
 
-export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: StationSearchProps) {
-  const [open, setOpen] = useState(false);
+export function StationSearch({ field, onClose, onMyLocation, onShowStation, onSelectStation, onSelectPlace }: StationSearchProps) {
+  const open = field !== null;
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recents, setRecents] = useState<Item[]>([]);
   const { lang, t } = useT();
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
   // The full list by line, shown while the box is empty: the old separate
@@ -291,34 +293,34 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
   const hasLocalPlaces = places.some(isLocalPlace);
   const hasGooglePlaces = places.some((p) => !isLocalPlace(p));
 
-  const close = (returnFocus = false) => {
-    setOpen(false);
+  const close = () => {
     setQuery("");
     setActive(0);
-    if (returnFocus) triggerRef.current?.focus();
+    onClose();
   };
 
   // Hardware/gesture back closes the palette before it leaves the page.
-  useBackLayer(open, () => close());
+  useBackLayer(open, close);
 
-  // Something else on the page took over (a station tapped on the map in /v2):
-  // the palette gets out of the way, but a first render with a signal already
-  // set must not close a palette the rider just opened.
-  const seenSignal = useRef(closeSignal);
-  useEffect(() => {
-    if (closeSignal === seenSignal.current) return;
-    seenSignal.current = closeSignal;
-    setOpen(false);
-    setQuery("");
-    setActive(0);
-  }, [closeSignal]);
+  // Hand focus back to whatever opened the search.
+  // A layout effect, and no `autoFocus`: the opener has to be read before the
+  // input takes focus, still inside the tap so a phone opens its keyboard.
+  const inputRef = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    inputRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [open]);
 
   // ARIA combobox keyboard model: arrows move the highlighted result without
   // leaving the input, Enter picks it, Escape closes and returns focus.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      close(true);
+      close();
     } else if (e.key === "ArrowDown" && results.length) {
       e.preventDefault();
       setActive(() => (current + 1) % results.length);
@@ -332,6 +334,9 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
   };
 
   const select = (item: Item) => {
+    // Close first: the selection may open the other field (no location, so
+    // the start has to be asked for), and closing afterwards would undo that.
+    close();
     if (item.kind === "station") onSelectStation(item.station);
     else onSelectPlace(item.place);
     // Record recent
@@ -346,35 +351,35 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
       filtered.unshift(entry);
       localStorage.setItem(RECENTS_KEY, JSON.stringify(filtered.slice(0, 5)));
     } catch {}
-    close();
   };
 
-  return (
-    <div className="relative shrink-0">
-      <button
-        ref={triggerRef}
-        onClick={() => (open ? close() : setOpen(true))}
-        aria-label={open ? t.closeSearch : t.searchStations}
-        aria-expanded={open}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
-      >
-        {open ? <X size={16} aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
-      </button>
+  if (!open) return null;
+  const heading = field === "from" ? t.whereFrom : t.whereTo;
+  const topStation = q ? stationResults[0] : undefined;
 
-      {open && (
+  return (
         <>
-          {/* Phones: the palette takes the screen, so a tap on the dimmed page
-              behind it (or the back gesture) closes it. From `sm` up it is the
-              anchored popover, with the map still in view and no backdrop. */}
+          {/* Phones: the palette takes the screen. From `sm` up it is a panel
+              over the map, closed by a tap on the dimmed page. */}
+          <div aria-hidden="true" onClick={close} className="fixed inset-0 z-[1400] bg-black/40" />
           <div
-            aria-hidden="true"
-            onClick={() => close()}
-            className="fixed inset-0 z-[1400] bg-black/40 sm:hidden"
-          />
-          <div className="fixed inset-0 z-[1500] flex flex-col bg-white px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:bg-neutral-900 sm:absolute sm:inset-auto sm:top-full sm:right-0 sm:z-50 sm:mt-2 sm:max-h-[70dvh] sm:w-72 sm:rounded-xl sm:border sm:border-neutral-200 sm:p-2 sm:shadow-lg sm:dark:border-neutral-800">
-            <div className="flex shrink-0 items-center gap-2">
+            role="dialog"
+            aria-label={heading}
+            className="fixed inset-0 z-[1500] flex flex-col bg-white px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:bg-neutral-900 sm:inset-x-auto sm:inset-y-4 sm:left-1/2 sm:w-[28rem] sm:-translate-x-1/2 sm:rounded-xl sm:border sm:border-neutral-200 sm:p-2 sm:shadow-lg sm:dark:border-neutral-800"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 pl-2">
+              <h2 className="text-base font-semibold">{heading}</h2>
+              <button
+                type="button"
+                onClick={close}
+                aria-label={t.closeSearch}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
               <input
-                autoFocus
+                ref={inputRef}
                 role="combobox"
                 aria-label={t.searchStations}
                 aria-expanded={results.length > 0}
@@ -391,19 +396,8 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
                 enterKeyHint="search"
                 autoComplete="off"
                 spellCheck={false}
-                className="min-h-11 w-full flex-1 rounded-lg border border-neutral-300 px-3 py-1.5 text-base placeholder:text-neutral-600 dark:border-neutral-600 dark:bg-neutral-800 dark:placeholder:text-neutral-400"
+                className="min-h-12 w-full shrink-0 rounded-xl border-2 border-neutral-300 px-3 py-1.5 text-base placeholder:text-neutral-600 focus:border-green-700 dark:border-neutral-600 dark:bg-neutral-800 dark:placeholder:text-neutral-400"
               />
-              {/* The header's toggle is behind the phone overlay, so the palette
-                  carries its own close button there. */}
-              <button
-                type="button"
-                onClick={() => close(true)}
-                aria-label={t.closeSearch}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 sm:hidden"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
 
           {/* Announces the result count as the user types (polite, not per keystroke noise). */}
           <p className="sr-only" role="status">
@@ -419,6 +413,19 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
           {/* Everything under the input scrolls as one column: results, the
               "nothing found" notes, recents and the browse-by-line list. */}
           <div className="mt-1 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+            {!q && onMyLocation && (
+              <button
+                type="button"
+                onClick={() => {
+                  onMyLocation();
+                  close();
+                }}
+                className="flex min-h-12 shrink-0 items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-blue-700 hover:bg-neutral-100 dark:text-blue-400 dark:hover:bg-neutral-800"
+              >
+                <LocateFixed size={18} aria-hidden="true" />
+                {t.myLocation}
+              </button>
+            )}
             <ul id={listId} role="listbox" aria-label={t.searchStations} hidden={results.length === 0} className="mt-1">
               {results.map((item, i) => {
                 const rowClass = `flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left text-sm ${
@@ -486,6 +493,21 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
                 );
               })}
             </ul>
+
+            {topStation && (
+              <button
+                type="button"
+                onClick={() => {
+                  onShowStation(topStation);
+                  close();
+                }}
+                className="flex min-h-11 shrink-0 items-center gap-2 border-t border-neutral-200 px-2 text-left text-sm text-neutral-700 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                <MapIcon size={16} aria-hidden="true" />
+                <span className="flex-1">{t.showOnMap(stationName(topStation, lang))}</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
 
             {query.trim() && googleEnabled && localResults.length === 0 && placesLoading && (
               <p className="px-2 py-2 text-xs text-neutral-600 dark:text-neutral-400">{t.searchingPlaces}</p>
@@ -563,7 +585,5 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
           </div>
         </div>
         </>
-      )}
-    </div>
   );
 }
