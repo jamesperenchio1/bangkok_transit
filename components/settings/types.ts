@@ -73,7 +73,7 @@ export const SECTIONS: SectionMeta[] = [
  * without a home.
  */
 export const SECTION_KEYS: Record<SectionId, (keyof Settings)[]> = {
-  general: ["theme", "textSize", "units", "reduceMotion", "compactHeader"],
+  general: ["theme", "textSize", "units", "reduceMotion"],
   map: [
     "mapProvider",
     "googleMapType",

@@ -41,8 +41,14 @@ const ALIASES: Record<string, string[]> = {
   dmk: ["donmueang", "ดอนเมือง"],
   donmueang: ["dmk"],
   chatuchak: ["จตุจักร"],
+  jatujak: ["chatuchak", "จตุจักร"],
   iconsiam: ["ไอคอนสยาม"],
   khaosan: ["ข้าวสาร"],
+  khaosarn: ["khaosan", "ข้าวสาร"],
+  chula: ["chulalongkorn", "จุฬา"],
+  centralworld: ["เซ็นทรัลเวิลด์"],
+  // The names people say, where OpenStreetMap carries the formal one.
+  "วัดพระแก้ว": ["wat phra kaew"],
 };
 
 interface IndexedPlace {
@@ -70,32 +76,43 @@ const index: IndexedPlace[] = rawPlaces
     };
   });
 
-/** The query itself plus any alias expansions, normalised, tagged by source. */
-function queryTerms(query: string): { text: string; alias: boolean }[] {
+/** Words that say nothing about which place is meant. */
+const FILLER = new Set(["the", "of", "at", "in", "to", "bangkok", "bkk"]);
+
+interface Query {
+  /** The whole query, and whole-query aliases. */
+  whole: { text: string; alias: boolean }[];
+  /** Every word that has to appear somewhere in the names, each with its aliases. */
+  words: string[][];
+}
+
+function parseQuery(query: string): Query {
   const tokens = query
     .toLowerCase()
     .split(/\s+/)
     .map((token) => token.replace(/[.\-'’]+/g, ""))
     .filter(Boolean);
   const whole = tokens.join("");
-  const terms = new Map<string, boolean>();
-  if (whole) terms.set(whole, false);
-  for (const token of tokens) {
-    if (token) terms.set(token, false);
-    for (const alias of ALIASES[token] ?? []) terms.set(normalize(alias), true);
-  }
-  // "icon siam" normalises to "iconsiam", which is an alias key of its own.
-  if (whole) {
-    for (const alias of ALIASES[whole] ?? []) terms.set(normalize(alias), true);
-  }
-  return [...terms].map(([text, alias]) => ({ text, alias }));
+  const wholes = whole ? [{ text: whole, alias: false }] : [];
+  for (const alias of ALIASES[whole] ?? []) wholes.push({ text: normalize(alias), alias: true });
+  // A lone letter ("big c") matches half the list, so it only counts as part of
+  // the whole query. Numbers stay: "terminal 21", "soi 11".
+  const words = tokens
+    .filter((token) => (token.length > 1 || /\d/.test(token)) && !(FILLER.has(token) && tokens.length > 1))
+    .map((token) => [token, ...(ALIASES[token] ?? []).map(normalize)]);
+  return { whole: wholes, words };
 }
 
-/** Lower is better: exact name, then prefix, then anywhere in the name. */
-function matchScore(names: IndexedPlace["names"], terms: { text: string; alias: boolean }[]): number | null {
+/**
+ * Lower is better: exact name, prefix, the whole query inside the name, then
+ * every word of it somewhere in the names. A name holding only some of the
+ * words is not a match: "Ramkhamhaeng University" must not answer with
+ * Ramkhamhaeng Hospital.
+ */
+function matchScore(names: IndexedPlace["names"], query: Query): number | null {
   let best: number | null = null;
   for (const name of names) {
-    for (const term of terms) {
+    for (const term of query.whole) {
       let score: number;
       if (name.text === term.text) score = 0;
       else if (name.text.startsWith(term.text)) score = 1;
@@ -106,7 +123,9 @@ function matchScore(names: IndexedPlace["names"], terms: { text: string; alias: 
       if (best === null || score < best) best = score;
     }
   }
-  return best;
+  if (best !== null) return best;
+  const all = query.words.length > 0 && query.words.every((forms) => names.some((n) => forms.some((f) => n.text.includes(f))));
+  return all ? 5 : null;
 }
 
 /** Human labels for the OSM tags the fetch script keeps. */
@@ -129,12 +148,13 @@ export function placeKindLabel(kind: string, lang: "en" | "th" = "en"): string {
 function toPlace(place: LocalPlace, lang: "en" | "th" = "en"): Place {
   const station = stationsByCode.get(place.stationCode);
   const kind = typeof place.kind === "string" ? placeKindLabel(place.kind, lang) : "";
+  const near = station ? (lang === "th" ? `ใกล้${station.nameTh}` : `Near ${station.nameEn}`) : kind;
   return {
     // The prefix keeps bundled ids apart from Google's, both in recents and
     // when the two result groups are merged.
     id: `local:${place.id}`,
-    name: place.name,
-    detail: station ? `Near ${station.nameEn}` : kind,
+    name: (lang === "th" && place.nameTh) || place.name,
+    detail: near,
     kind,
     lat: place.lat,
     lon: place.lon,
@@ -149,10 +169,10 @@ function toPlace(place: LocalPlace, lang: "en" | "th" = "en"): Place {
 export function searchLocalPlaces(query: string, limit = 8, lang: "en" | "th" = "en"): Place[] {
   const trimmed = query.trim();
   if (!trimmed || limit <= 0) return [];
-  const terms = queryTerms(trimmed);
+  const parsed = parseQuery(trimmed);
   const matches: { place: LocalPlace; score: number }[] = [];
   for (const entry of index) {
-    const score = matchScore(entry.names, terms);
+    const score = matchScore(entry.names, parsed);
     if (score !== null) matches.push({ place: entry.place, score });
   }
   matches.sort(

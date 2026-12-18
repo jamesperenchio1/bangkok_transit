@@ -129,7 +129,8 @@ export async function failArrivals(page: Page) {
 export async function openStationCard(page: Page, query: string) {
   await page.getByRole("button", { name: /Search stations|ค้นหา/ }).click();
   await page.getByRole("combobox").fill(query);
-  await page.getByRole("option").first().click();
+  // Choosing a result plans a trip there; this row opens its card instead.
+  await page.getByRole("button", { name: /map and live times|แผนที่และเวลารถ/ }).click();
   const card = page.locator(".maplibregl-popup");
   await expect(card).toBeVisible();
   return card;

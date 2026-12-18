@@ -1,7 +1,10 @@
 "use client";
 
 import { useSettingsStore } from "@/lib/settings-store";
-import { computeFare, type FareResult } from "@/lib/fares";
+import { computeFare, newFare, type FareResult } from "@/lib/fares";
+import type { RouteOption } from "@/lib/itinerary";
+import { goSteps } from "@/lib/go-steps";
+import { GoView } from "@/components/GoView";
 import { useFares } from "@/lib/use-fares";
 import { useEffect, useId, useRef, useState } from "react";
 import { X, MapPin, ArrowRight, ChevronDown, ChevronUp, Share2, Footprints } from "lucide-react";
@@ -73,7 +76,7 @@ let showAllStops = false;
 
 // The sheet's three resting places, as a percentage of the viewport height.
 // "Closed" is the sheet translated fully off the bottom edge (translate-y-full).
-const HALF_SNAP = 70;
+const HALF_SNAP = 60;
 const TALL_SNAP = 92;
 // Drag distances that change a snap on release. A pull this far down is a
 // deliberate dismissal, not a wobble while scrolling.
@@ -84,6 +87,8 @@ const TALL_DRAG_PX = 24;
 const FLICK_PX_PER_MS = 0.5;
 // A pointer that moved less than this was a tap on the grabber, not a drag.
 const DRAG_SLOP_PX = 6;
+/** Past this, on foot in Bangkok heat is a choice worth questioning. */
+const LONG_WALK_METERS = 1500;
 
 export type RoutePanelState = {
   mode: "route";
@@ -106,13 +111,24 @@ export interface RoutePanelProps {
   onFocusStation?: (station: Station) => void;
   /** Turn lines back on for routes (the one-tap fix when they are what is in the way). */
   onUseLines?: (lines: LineKey[]) => void;
+  /** The routes to choose between, when there is more than one. */
+  options?: RouteOption[];
+  selected?: number;
+  onSelectOption?: (index: number) => void;
 }
 
-export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusStation, onUseLines }: RoutePanelProps) {
+export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusStation, onUseLines, options = [], selected = 0, onSelectOption }: RoutePanelProps) {
   const open = state !== null;
   const { lang, t } = useT();
   const settings = useSettingsStore((s) => s.settings);
-  const updateSettings = useSettingsStore((s) => s.update);
+  const [going, setGoing] = useState(false);
+  // A different trip starts from the overview, not mid-way through the last one.
+  const tripKey = state ? `${state.start.code}|${state.destination.code}|${selected}` : "";
+  const [goingTrip, setGoingTrip] = useState(tripKey);
+  if (goingTrip !== tripKey) {
+    setGoingTrip(tripKey);
+    setGoing(false);
+  }
   const fares = useFares(!!state?.path);
   const headingRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -274,9 +290,17 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
   // next-train line below can never disagree.
   const firstLeg = state?.path ? firstRideLeg(state.path) : null;
   const firstArrivals = useArrivals(firstLeg?.station.code ?? null);
-  const timing = state?.path ? tripTiming(state.path, firstArrivals.data, firstArrivals.now) : null;
-  // The walks to/from stations are part of the trip, so they count in the total.
-  const totalMinutes = Math.round((timing?.minutes ?? state?.path?.minutes ?? 0) + (finalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0));
+  const timing = state?.path
+    ? tripTiming(state.path, firstArrivals.data, firstArrivals.now, {
+        accessMinutes: firstWalk?.minutes,
+        egressMinutes: finalWalk?.minutes,
+      })
+    : null;
+  // One total, walks and wait included, for every place a time is shown.
+  const totalMinutes = timing?.totalMinutes ?? 0;
+  const arriveAt = timing ? clockAt(firstArrivals.now + totalMinutes * 60_000, lang) : "";
+  const steps = state?.path ? goSteps(state.path, firstWalk, finalWalk) : [];
+  const rides = steps.flatMap((step) => (step.kind === "ride" ? [step] : []));
   const totalWalkMeters = (state?.path?.walkMeters ?? 0) + (finalWalk?.meters ?? 0) + (firstWalk?.meters ?? 0);
   const summary = state?.path
     ? [
@@ -360,7 +384,8 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
               }}
               aria-expanded={tall}
               aria-label={tall ? t.collapseSheet : t.expandSheet}
-              className="flex h-7 w-full shrink-0 touch-none items-center justify-center"
+              // 44px to touch, 28px of layout: the extra laps into the header's padding.
+              className="relative z-20 -mb-4 flex h-11 w-full shrink-0 touch-none items-start justify-center pt-3"
               onPointerDown={onDragStart}
               onPointerMove={onDragMove}
               onPointerUp={(e) => endDrag(e, false)}
@@ -390,36 +415,30 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                     />
                     <span className="truncate" title={to}>{to}</span>
                   </p>
-                  {state.path && (
+                  {state.path && !going && (
                     <p className="mt-0.5 text-2xl font-semibold tracking-tight">
                       {t.aboutMinutes(totalMinutes)}
                     </p>
                   )}
-                  {state.path && timing && (
+                  {state.path && timing && !going && (
                     <p className="text-[11px] leading-snug text-neutral-600 dark:text-neutral-400">
                       {timing.waitMinutes != null ? t.expectedWait(timing.waitMinutes) : t.waitUnknown}
                     </p>
                   )}
-                  {state.path && timing?.service && timing.service !== "running" && timing.firstTrain && (
+                  {state.path && <p className="text-sm text-neutral-700 dark:text-neutral-300">{t.arriveBy(arriveAt)}</p>}
+                  {timing?.warnings.map((w) => (
                     <p
+                      key={`${w.line}-${w.station.code}`}
                       role="status"
-                      className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] leading-snug text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs leading-snug text-amber-900 dark:bg-amber-950 dark:text-amber-200"
                     >
-                      {timing.service === "ended"
-                        ? t.serviceEnded(clockLabel(timing.firstTrain, lang))
-                        : t.serviceNotStarted(clockLabel(timing.firstTrain, lang))}
+                      {w.kind === "lastTrain"
+                        ? t.warnLast(lineName(w.line, lang), clockLabel(w.last, lang))
+                        : t.warnClosed(lineName(w.line, lang), clockLabel(w.first, lang))}
                     </p>
-                  )}
-                  {state.path && timing?.lastTrainRisk && timing.lastTrain && (
-                    <p
-                      role="status"
-                      className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] leading-snug text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                    >
-                      {t.lastTrainRisk(clockLabel(timing.lastTrain, lang))}
-                    </p>
-                  )}
+                  ))}
                 </div>
-                {state && (
+                {state && !going && (
                   <button
                     onClick={async () => {
                       // Keep what the link is for: the language, and the place
@@ -467,29 +486,53 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                   <X size={20} aria-hidden="true" />
                 </button>
               </div>
-              {state.path && <RouteSummary path={state.path} changes={changes} finalWalk={finalWalk} firstWalk={firstWalk} />}
-            {state.path && (
-              <div className="flex flex-wrap gap-2 px-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => updateSettings({ fewerChanges: !settings.fewerChanges })}
-                  className={`min-h-9 rounded-full border px-3 py-1 text-xs font-medium ${settings.fewerChanges ? "border-green-700 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-300" : "border-neutral-300 text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"}`}
-                >
-                  {t.fewerChanges} {settings.fewerChanges ? "✓" : ""}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateSettings({ avoidWalking: !settings.avoidWalking })}
-                  className={`min-h-9 rounded-full border px-3 py-1 text-xs font-medium ${settings.avoidWalking ? "border-green-700 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-300" : "border-neutral-300 text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"}`}
-                >
-                  {t.lessWalking} {settings.avoidWalking ? "✓" : ""}
-                </button>
-              </div>
-            )}
+              {state.path && !going && <RouteSummary path={state.path} changes={changes} finalWalk={finalWalk} firstWalk={firstWalk} />}
             </div>
 
+            {going && state.path ? (
+              <GoView steps={steps} position={userPosition} onEnd={() => setGoing(false)} />
+            ) : (
+              <>
+            {state.path && options.length > 1 && (
+              <div role="group" aria-label={t.routeChoices} className="flex shrink-0 gap-2 overflow-x-auto px-4 pt-2 pb-1">
+                {options.map((option, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={i === selected}
+                    onClick={() => onSelectOption?.(i)}
+                    className={`flex min-h-14 shrink-0 flex-col items-start justify-center rounded-xl border-2 px-3 py-1 text-left ${
+                      i === selected
+                        ? "border-green-700 bg-green-50 dark:bg-green-950"
+                        : "border-neutral-200 dark:border-neutral-700"
+                    }`}
+                  >
+                    <span className="text-xs font-semibold">
+                      {option.labels.map((l) => t[LABEL_KEY[l]]).join(" · ") || t.routeChoices}
+                    </span>
+                    <span className="text-xs text-neutral-700 dark:text-neutral-300">
+                      {[
+                        t.aboutMinutes(totalMinutes + option.minutes - (options[selected]?.minutes ?? option.minutes)),
+                        option.fare !== null && settings.showFare ? t.fareTotal(option.fare) : "",
+                        t.changes(effectiveChanges(option.path)),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {state.path && (
-              <div className="px-4 pt-2">
+              <div className="flex flex-col gap-2 px-4 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setGoing(true)}
+                  className="min-h-12 rounded-full bg-green-700 text-base font-semibold text-white hover:bg-green-800"
+                >
+                  {t.startGo}
+                </button>
                 <StopAlertControl alert={stopAlert} />
               </div>
             )}
@@ -528,8 +571,11 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                 <div className="flex-1 py-1.5">
                   <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{t.walkTo(stationName(state.start, lang))}</p>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                    {t.walked(distanceLabel(firstWalk.meters, lang))} · {t.aboutMinutes(firstWalk.minutes)}
+                    {t.walkFor(distanceLabel(firstWalk.meters, lang), firstWalk.minutes)}
                   </p>
+                  {firstWalk.meters > LONG_WALK_METERS && (
+                    <p className="text-xs font-medium text-amber-800 dark:text-amber-300">{t.longWalk}</p>
+                  )}
                 </div>
               </div>
             )}
@@ -543,6 +589,8 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                   // A walking transfer has no line, so it's drawn dashed and grey.
                   const incomingColor = leg.mode === "ride" && leg.line ? LINE_COLORS[leg.line] : null;
                   const outgoingColor = nextLeg?.mode === "ride" && nextLeg.line ? LINE_COLORS[nextLeg.line] : null;
+                  // The line ridden before this boarding point, even across a walk.
+                  const lineBefore = legs.slice(0, i + 1).findLast((l) => l.line)?.line;
                   const dotColor = incomingColor ?? outgoingColor ?? LINE_COLORS[leg.station.lines[0].line];
                   // For a change badge: the next line actually ridden, past any walk.
                   const nextRide = legs.slice(i + 1).find((l) => l.mode === "ride");
@@ -619,7 +667,7 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                           <button
                             type="button"
                             onClick={() => onFocusStation?.(leg.station)}
-                            className={`rounded text-left hover:underline hover:underline-offset-2 ${isDestination ? "font-semibold" : ""}`}
+                            className={`-my-3 min-h-11 min-w-11 rounded text-left hover:underline hover:underline-offset-2 ${isDestination ? "font-semibold" : ""}`}
                           >
                             {stationName(leg.station, lang)}
                           </button>
@@ -656,6 +704,17 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                         {leg.mode === "walk" && leg.walkMeters !== undefined && (
                           <p className="text-xs text-neutral-600 dark:text-neutral-400">{t.walked(distanceLabel(leg.walkMeters, lang))}</p>
                         )}
+                        {leg.boardToward && nextLeg?.line && lineBefore && newFare(lineBefore, nextLeg.line) && (
+                          <p className="text-xs font-medium text-amber-800 dark:text-amber-300">{t.newTicket}</p>
+                        )}
+                        {(() => {
+                          const ride = leg.boardToward && rides.find((r) => r.stations[0].code === leg.station.code);
+                          return ride ? (
+                            <p className="text-sm font-medium">
+                              {t.rideStops(ride.stations.length - 1, stationName(ride.stations[ride.stations.length - 1], lang))}
+                            </p>
+                          ) : null;
+                        })()}
                         {leg.boardToward && (
                           <p className="text-xs text-neutral-600 dark:text-neutral-300">
                             {nextLeg?.line && (
@@ -697,8 +756,11 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                 <div className="flex-1 py-1.5">
                   <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{finalWalk.name}</p>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                    {t.walked(distanceLabel(finalWalk.meters, lang))} · {t.aboutMinutes(Math.round(finalWalk.minutes))}
+                    {t.walkFor(distanceLabel(finalWalk.meters, lang), finalWalk.minutes)}
                   </p>
+                  {finalWalk.meters > LONG_WALK_METERS && (
+                    <p className="text-xs font-medium text-amber-800 dark:text-amber-300">{t.longWalk}</p>
+                  )}
                   <a
                     href={directionsUrl(finalWalk.from, finalWalk.to, "walking")}
                     target="_blank"
@@ -749,11 +811,29 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                 />
               </div>
             )}
+              </>
+            )}
           </div>
         )}
       </div>
     </>
   );
+}
+
+const LABEL_KEY = {
+  fastest: "labelFastest",
+  cheapest: "labelCheapest",
+  fewestChanges: "labelFewestChanges",
+  leastWalking: "labelLeastWalking",
+} as const;
+
+/** "22:45", in Bangkok whatever zone the phone is set to. */
+function clockAt(ms: number, lang: "en" | "th"): string {
+  return new Intl.DateTimeFormat(lang === "th" ? "th-TH" : "en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Bangkok",
+  }).format(ms);
 }
 
 export function fareText(t: ReturnType<typeof useT>["t"], fare: FareResult | null): string {
@@ -777,7 +857,6 @@ function RouteSummary({
   const parts = [t.stops(path.stops), t.changes(changes)];
   const walkMeters = path.walkMeters + (finalWalk?.meters ?? 0) + (firstWalk?.meters ?? 0);
   if (walkMeters > 0) parts.push(t.walk(distanceLabel(walkMeters, lang)));
-  parts.push(t.aboutMinutes(Math.round(path.minutes + (finalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0))));
   const showFare = useSettingsStore((s) => s.settings.showFare);
   const fares = useFares(showFare);
   const fare = showFare ? computeFare(path, fares) : null;

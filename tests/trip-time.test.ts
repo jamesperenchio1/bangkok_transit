@@ -95,3 +95,30 @@ describe("trip timing", () => {
     expect(risk.lastTrainRisk).toBe(true);
   });
 });
+
+describe("door to door", () => {
+  const station = (code: string) => stationsByCode.get(code)!;
+  // 23:40 Bangkok: BTS runs until 00:05, the MRT Blue Line until 23:47.
+  const nearlyMidnight = Date.UTC(2026, 0, 15, 16, 40);
+  const transfer: PathResult = {
+    legs: [
+      { station: station("N8"), mode: "start", line: null, service: null, boardToward: station("CEN"), isChange: false, atMinutes: 0 },
+      { station: station("N5"), mode: "ride", line: "sukhumvit", service: "sukhumvit:0", isChange: false, atMinutes: 6, boardToward: station("CEN") },
+      { station: station("CEN"), mode: "ride", line: "blue", service: "blue:0", isChange: false, atMinutes: 12 },
+    ],
+    stops: 2,
+    changes: 1,
+    walkMeters: 0,
+    minutes: 12,
+  };
+
+  it("counts both walks in one total", () => {
+    const timing = tripTiming(transfer, null, NOON, { accessMinutes: 10.9, egressMinutes: 27.2 });
+    expect(timing.totalMinutes).toBe(Math.round(10.9 + timing.waitMinutes! + 12 + 27.2));
+  });
+
+  it("warns about a later line that shuts before the rider reaches it", () => {
+    const timing = tripTiming(transfer, null, nearlyMidnight);
+    expect(timing.warnings.map((w) => [w.line, w.kind])).toEqual([["blue", "lastTrain"]]);
+  });
+});

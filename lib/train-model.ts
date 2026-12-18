@@ -43,7 +43,9 @@ export const VISIBLE_TURN_DEG = 5;
 
 /** How a train's label and arrow scale with zoom (MapLibre scale): [zoom, scale at factor 1]. */
 export const TRAIN_ZOOM_STOPS: readonly (readonly [number, number])[] = [
-  [9, 0.5],
+  // Whole-network view: small enough that the lines stay the subject.
+  [9, 0.28],
+  [11, 0.38],
   [12, 0.65],
   [15, 0.85],
   [17, 1],

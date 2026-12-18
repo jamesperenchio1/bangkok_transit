@@ -271,7 +271,7 @@ async function open(session) {
   await buildAssetCheck(session);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 30000 });
   await page.waitForSelector(
-    'button[aria-label="Search stations"], button[aria-label="Close search"]',
+    'button:has-text("Where to?"), button[aria-label="Close search"]',
     { timeout: 25000 },
   );
   await page.waitForSelector(".maplibregl-canvas", { timeout: 25000 }).catch(() => {});
@@ -298,7 +298,8 @@ async function openStation(session, name) {
   const { page } = session;
   const input = page.locator('input[role="combobox"]');
   if (!(await input.count())) {
-    const openBtn = page.locator('button[aria-label="Search stations"]');
+    // "Where to?" on the home screen; the To field once a trip is started.
+    const openBtn = page.getByRole("button", { name: /Where to\?|^To / });
     if (await openBtn.count()) await openBtn.first().click();
   }
   await input.waitFor({ state: "visible", timeout: 8000 });
@@ -316,7 +317,10 @@ async function openStation(session, name) {
       break;
     }
   }
-  await target.click();
+  // Choosing a result plans a trip there; this row opens its card instead.
+  const card = page.getByRole("button", { name: /map and live times/ });
+  if (await card.count()) await card.click();
+  else await target.click();
   const popup = page.locator(".maplibregl-popup-content").last();
   await popup.waitFor({ state: "visible", timeout: 8000 });
   await page.waitForTimeout(400);
@@ -333,7 +337,7 @@ async function pickStation(session, name, role) {
     return res;
   }
   reporter.say(persona, "search_pick", { name });
-  const btnText = role === "start" ? "Start" : "Destination";
+  const btnText = role === "start" ? "Start here" : "Go here";
   const btn = res.popup.locator(`button:has-text("${btnText}")`).first();
   await btn.click({ timeout: 6000 });
   await page.waitForTimeout(300);

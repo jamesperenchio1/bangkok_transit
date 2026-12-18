@@ -25,7 +25,6 @@ import {
   type RoutePart,
   LOCATE_ZOOM,
   MARKER_FACTOR,
-  PLACE_ZOOM,
   lineKeys,
   lineTracks,
   routeBounds,
@@ -38,7 +37,7 @@ import { markMapPainted } from "@/lib/map-ready";
 import type { GeoPosition } from "@/lib/use-geolocation";
 import type { PathOptions, PathResult } from "@/lib/transit-graph";
 import type { FinalWalk } from "@/lib/place-station";
-import { PlaceCard, StationCard } from "@/components/map-cards";
+import { StationCard } from "@/components/map-cards";
 import type { Place } from "@/lib/google-places";
 import { applyTrainStyle, startLiveTrainsWhenIdle } from "@/components/live-trains-layer";
 import { routeHops } from "@/lib/live-trains";
@@ -181,8 +180,7 @@ export interface TransitMapProps {
   /** Set (e.g. from a search result) to fly the map to a station on demand. */
   focusStation: Station | null;
   /** Set (from a place search result) to show a place and its nearest station. */
-  focusPlace: Place | null;
-  /** Whether the route sheet covers the bottom of the screen (up to 70vh). */
+  /** Whether the route sheet covers the bottom of the screen (up to 60vh). */
   sheetOpen: boolean;
   /** Called once, after the first style load and initial fit. */
   onLoad?: () => void;
@@ -358,7 +356,6 @@ export function TransitMap({
   pathOptions,
   userPosition,
   focusStation,
-  focusPlace,
   sheetOpen,
   onLoad,
 }: TransitMapProps) {
@@ -932,6 +929,11 @@ export function TransitMap({
 
   // Lines: grey while a route is highlighted (unless "dim" is off), width
   // from settings, and only the route's own lines when asked.
+  // A route takes over the map: a card left open would sit behind the sheet.
+  useEffect(() => {
+    if (path) popupsRef.current.forEach(({ popup }) => popup.remove());
+  }, [path]);
+
   const routeLineKeys = useMemo(() => (path ? [...new Set(path.legs.map((l) => l.line).filter(Boolean))] : []), [path]);
   const { dimLines, onlyRouteLines, lineWidth, hiddenLines: hidden } = settings;
   useEffect(() => {
@@ -1059,12 +1061,15 @@ export function TransitMap({
   }, [path, finalWalk, firstWalk, styleEpoch]);
 
   // Keep a planned route in view: fitted to whatever part of the map the
-  // route sheet (fixed to the bottom of the screen, up to 70vh) leaves
+  // route sheet (fixed to the bottom of the screen, up to 60vh) leaves
   // uncovered, and refitted when the sheet opens or closes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !path) return;
     const apply = () => {
+      // The header and dock change with the trip: fit to the size the map has
+      // now, not the one its canvas was last drawn at.
+      map.resize();
       const rect = map.getContainer().getBoundingClientRect();
       map.fitBounds(routeBounds(path, finalWalk, firstWalk), {
         padding: routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight),
@@ -1222,23 +1227,6 @@ export function TransitMap({
     if (loadedRef.current) apply();
     else map.once("style.load", apply);
   }, [focusStation]);
-
-  // A place picked from search: a pin, and a card naming its nearest station
-  // with the usual Start / Destination buttons, so "go to the mall" is one tap.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !focusPlace) return;
-    const apply = () => {
-      const move = {
-        center: [focusPlace.lon, focusPlace.lat] as [number, number],
-        zoom: useSettingsStore.getState().settings.autoZoom ? Math.max(map.getZoom(), PLACE_ZOOM) : map.getZoom(),
-      };
-      map.stop().easeTo({ ...move, duration: motionMs(600) });
-      openPlacePopup(map, popupsRef, focusPlace, latest);
-    };
-    if (loadedRef.current) apply();
-    else map.once("style.load", apply);
-  }, [focusPlace]);
 
   return (
     <div className={`relative h-full w-full ${settings.zoomButtons ? "" : "[&_.maplibregl-ctrl-top-left]:hidden"}`}>
@@ -1430,70 +1418,4 @@ function openPopup(
   render();
 }
 
-const PLACE_KEY = "__place";
 
-function openPlacePopup(
-  map: maplibregl.Map,
-  popupsRef: RefObject<Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>>,
-  place: Place,
-  latest: RefObject<{
-    onSetStart: (s: Station, place?: Place) => void;
-    onSetDestination: (s: Station, place?: Place) => void;
-    startCode: string | null;
-    destinationCode: string | null;
-    pathOptions?: PathOptions;
-  }>,
-) {
-  // One card at a time, same as station cards.
-  popupsRef.current.forEach(({ popup }) => popup.remove());
-
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const marker = new maplibregl.Marker({ color: "#dc2626" }).setLngLat([place.lon, place.lat]).addTo(map);
-  const popup = new maplibregl.Popup({
-    offset: 36,
-    maxWidth: "min(300px, calc(100vw - 24px))",
-    closeButton: true,
-    focusAfterOpen: false,
-  })
-    .setLngLat([place.lon, place.lat])
-    .setDOMContent(container)
-    .addTo(map);
-
-  const closeButton = popup.getElement()?.querySelector<HTMLElement>(".maplibregl-popup-close-button");
-  if (closeButton) {
-    closeButton.style.width = "44px";
-    closeButton.style.height = "44px";
-    closeButton.style.display = "flex";
-    closeButton.style.alignItems = "center";
-    closeButton.style.justifyContent = "center";
-    closeButton.style.padding = "0";
-    closeButton.focus({ preventScroll: true });
-  }
-
-  popup.on("close", () => {
-    marker.remove();
-    queueMicrotask(() => root.unmount());
-    if (popupsRef.current.get(PLACE_KEY)?.popup === popup) popupsRef.current.delete(PLACE_KEY);
-  });
-
-  const render = () =>
-    root.render(
-      <PlaceCard
-        place={place}
-        startCode={latest.current.startCode}
-        destinationCode={latest.current.destinationCode}
-        pathOptions={latest.current.pathOptions}
-        onSetStart={(s) => {
-          latest.current.onSetStart(s, place);
-          queueMicrotask(() => popup.remove());
-        }}
-        onSetDestination={(s) => {
-          latest.current.onSetDestination(s, place);
-          queueMicrotask(() => popup.remove());
-        }}
-      />,
-    );
-  popupsRef.current.set(PLACE_KEY, { popup, root, render });
-  render();
-}

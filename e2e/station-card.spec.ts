@@ -177,7 +177,7 @@ test.describe("station card states", () => {
     await page.goto("/v2");
     await page.getByRole("button", { name: /Search stations|ค้นหา/ }).click();
     await page.getByRole("combobox").fill("Yaek Kor Por Aor");
-    await page.getByRole("option").first().click();
+    await page.getByRole("button", { name: /map and live times/ }).click();
     const sheet = page.getByRole("dialog", { name: /Yaek Kor Por Aor/ });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText(/^Exits:$/)).toBeVisible();

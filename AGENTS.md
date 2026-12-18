@@ -73,6 +73,12 @@ live BTS arrivals, live at bangkok-transit.com. Read `README.md` first, then
 - `components/settings/` — Settings: a category list plus one section at a
   time (full screen on phones). Rows are data in `catalog/*.ts`; every stored
   setting is owned by one section in `SECTION_KEYS` (a test pins it).
+- The journey flow is destination first: `components/planner/` (the "Where
+  to?" dock under the map and the From/To bar), `components/StationSearch.tsx`
+  (one full-screen picker for either end; choosing a destination plans from the
+  device's position), `lib/itinerary.ts` (the few route options offered) and
+  `components/GoView.tsx` + `lib/go-steps.ts` (Start mode: one instruction at a
+  time). Trip times shown anywhere come from `tripTiming()` with both walks.
 - `components/RoutePanel.tsx` — the route sheet (legs, walks, boarding
   direction, live times at each boarding point). The sheet drags between snaps
   (grabber + header); tapping a stop asks the map to show it.

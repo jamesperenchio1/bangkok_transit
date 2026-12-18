@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { stations, type LineKey, type Station } from "@/data/stations";
 import { LocateButton } from "@/components/LocateButton";
-import { PlaceCard, StationCard, TrainCard } from "@/components/map-cards";
+import { StationCard, TrainCard } from "@/components/map-cards";
 import { createTransitLayer, textWidth, type TransitLayer } from "@/components/google-layer";
 import { serverNow, useArrivalsStore } from "@/lib/arrivals-store";
 import { googleMapStyles } from "@/lib/google-map-style";
@@ -33,7 +33,6 @@ import {
   LABEL_CODE_ZOOM,
   LOCATE_ZOOM,
   MARKER_FACTOR,
-  PLACE_ZOOM,
   googleToMapLibreZoom,
   labelText,
   lineTracks,
@@ -85,7 +84,6 @@ export interface GoogleTransitMapProps {
   pathOptions?: PathOptions;
   userPosition: GeoPosition | null;
   focusStation: Station | null;
-  focusPlace: Place | null;
   sheetOpen: boolean;
   /** Called once, after the first view has finished drawing. */
   onLoad?: () => void;
@@ -183,7 +181,6 @@ export function GoogleTransitMap({
   pathOptions,
   userPosition,
   focusStation,
-  focusPlace,
   sheetOpen,
   onLoad,
   onError,
@@ -385,51 +382,6 @@ export function GoogleTransitMap({
     // After showCard: it closes the previous card first, whose cleanup clears the ring.
     mine = cardRef.current;
     setSelected(station.code);
-  }
-
-  function openPlaceCard(place: Place) {
-    const layer = layerRef.current;
-    if (!layer) return;
-    const pin = el("div", "");
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("width", "28");
-    svg.setAttribute("height", "38");
-    svg.setAttribute("viewBox", "0 0 28 38");
-    svg.style.cssText = "position:absolute;left:-14px;top:-38px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));pointer-events:none";
-    const body = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    body.setAttribute("d", "M14 0C6.3 0 0 6.2 0 13.8 0 24 14 38 14 38s14-14 14-24.2C28 6.2 21.7 0 14 0z");
-    body.setAttribute("fill", "#dc2626");
-    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    dot.setAttribute("cx", "14");
-    dot.setAttribute("cy", "13.5");
-    dot.setAttribute("r", "5");
-    dot.setAttribute("fill", "#ffffff");
-    svg.append(body, dot);
-    pin.append(svg);
-    showCard(
-      "card",
-      place.lat,
-      place.lon,
-      38,
-      (close) => (
-        <PlaceCard
-          place={place}
-          startCode={latest.current.startCode}
-          destinationCode={latest.current.destinationCode}
-          pathOptions={latest.current.pathOptions}
-          onSetStart={(s) => {
-            latest.current.onSetStart(s, place);
-            queueMicrotask(close);
-          }}
-          onSetDestination={(s) => {
-            latest.current.onSetDestination(s, place);
-            queueMicrotask(close);
-          }}
-        />
-      ),
-      () => layer.remove("pin"),
-    );
-    layer.add("pin", place.lat, place.lon, pin, Z.pin);
   }
 
   // ---- Boot --------------------------------------------------------------
@@ -985,14 +937,10 @@ export function GoogleTransitMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focusStation]);
 
+  // A route takes over the map: a card left open would sit behind the sheet.
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready || !focusPlace) return;
-    const zoom = latest.current.settings.autoZoom ? Math.max(map.getZoom() ?? 11, mapLibreToGoogleZoom(PLACE_ZOOM)) : undefined;
-    moveTo({ lat: focusPlace.lat, lng: focusPlace.lon }, zoom);
-    openPlaceCard(focusPlace);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, focusPlace]);
+    if (path) closeCard();
+  }, [ready, path]);
 
   // ---- Live trains ---------------------------------------------------------
 
