@@ -16,6 +16,12 @@ import { useBackLayer } from "@/lib/use-back-layer";
 export interface StationSearchProps {
   onSelectStation: (station: Station) => void;
   onSelectPlace: (place: Place) => void;
+  /**
+   * Bumped by the page when something else takes over the screen (a station
+   * tapped on the map in /v2). The palette closes itself, since it owns its
+   * own open state.
+   */
+  closeSignal?: number;
 }
 
 /** One keyboard-navigable list: stations first, then places found online. */
@@ -98,12 +104,8 @@ const searchKeys = searchIndex.map(({ keys }) => keys);
 const HAS_GOOGLE_KEY = googleMapsKey().length > 0;
 
 /** Bundled places carry a `local:` id; Google's are opaque. */
-function isLocalPlaceId(id: string): boolean {
-  return id.startsWith("local:");
-}
-
 function isLocalPlace(place: Place): boolean {
-  return isLocalPlaceId(place.id);
+  return place.id.startsWith("local:");
 }
 
 /**
@@ -152,100 +154,10 @@ function SearchResultEta({ station }: { station: Station }) {
   );
 }
 
-export const RECENTS_KEY = "bts:search-recents:v1";
-export const MAX_RECENTS = 5;
-export type RecentEntry = { kind: "station"; code: string } | { kind: "place"; place: Place };
+const RECENTS_KEY = "bts:search-recents:v1";
+type RecentEntry = { kind: "station"; code: string } | { kind: "place"; place: Place };
 
-function sanitizeStoredPlace(value: unknown): Place | null {
-  if (!value || typeof value !== "object") return null;
-  const place = value as Record<string, unknown>;
-  // Only bundled local places may be persisted. Google Places results are
-  // memory-only, so any non-local entry is dropped from storage.
-  if (typeof place.id !== "string" || !isLocalPlaceId(place.id)) return null;
-  if (typeof place.name !== "string" || !place.name.trim()) return null;
-  if (typeof place.lat !== "number" || !Number.isFinite(place.lat)) return null;
-  if (typeof place.lon !== "number" || !Number.isFinite(place.lon)) return null;
-  return {
-    id: place.id,
-    name: place.name,
-    detail: typeof place.detail === "string" ? place.detail : "",
-    kind: typeof place.kind === "string" ? place.kind : "",
-    lat: place.lat,
-    lon: place.lon,
-  };
-}
-
-/**
- * Sanitise whatever was parsed from localStorage: a non-array, junk rows,
- * unknown stations, malformed places and non-local (Google) places are
- * dropped, duplicates collapse, and the list is capped.
- */
-export function sanitizeRecentEntries(value: unknown): RecentEntry[] {
-  if (!Array.isArray(value)) return [];
-  const entries: RecentEntry[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    if (entries.length >= MAX_RECENTS) break;
-    if (!raw || typeof raw !== "object") continue;
-    const row = raw as Record<string, unknown>;
-    if (row.kind === "station") {
-      if (typeof row.code !== "string" || !stationsByCode.has(row.code)) continue;
-      const key = `s-${row.code}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      entries.push({ kind: "station", code: row.code });
-    } else if (row.kind === "place") {
-      const place = sanitizeStoredPlace(row.place);
-      if (!place) continue;
-      const key = `p-${place.id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      entries.push({ kind: "place", place });
-    }
-  }
-  return entries;
-}
-
-/** Parse stored recents without ever throwing or returning a non-array. */
-export function parseRecentEntries(raw: string | null): RecentEntry[] {
-  if (!raw) return [];
-  try {
-    return sanitizeRecentEntries(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
-
-function readStoredRecentItems(): Item[] {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(RECENTS_KEY);
-  } catch {
-    return [];
-  }
-  const entries = parseRecentEntries(raw);
-  // Drop legacy persisted Google results / malformed rows from storage too.
-  const cleaned = JSON.stringify(entries);
-  if (raw !== null && raw !== cleaned) {
-    try {
-      localStorage.setItem(RECENTS_KEY, cleaned);
-    } catch {
-      // Storage blocked (private mode etc.) - still use the sanitised list.
-    }
-  }
-  const items: Item[] = [];
-  for (const entry of entries) {
-    if (entry.kind === "station") {
-      const station = stationsByCode.get(entry.code);
-      if (station) items.push({ kind: "station", station, key: `s-${station.code}` });
-    } else {
-      items.push({ kind: "place", place: entry.place, key: `p-${entry.place.id}` });
-    }
-  }
-  return items;
-}
-
-export function StationSearch({ onSelectStation, onSelectPlace }: StationSearchProps) {
+export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: StationSearchProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -258,22 +170,24 @@ export function StationSearch({ onSelectStation, onSelectPlace }: StationSearchP
   // "browse" button, folded in. Built only once the panel has been opened.
   const groups = useMemo(() => (open ? stationsByLine() : []), [open]);
 
-  // Load persisted recents when the panel opens. Google results picked this
-  // visit stay in memory (prev) but are never read back from storage.
+  // Load recents when the panel opens.
   useEffect(() => {
     if (!open) return;
-    const stored = readStoredRecentItems();
-    /* eslint-disable-next-line react-hooks/set-state-in-effect */
-    setRecents((prev) => {
-      const seen = new Set(prev.map((item) => item.key));
-      const merged = [...prev];
-      for (const item of stored) {
-        if (seen.has(item.key)) continue;
-        seen.add(item.key);
-        merged.push(item);
+    let entries: RecentEntry[] = [];
+    try {
+      entries = JSON.parse(localStorage.getItem(RECENTS_KEY) || "[]");
+    } catch {}
+    const items: Item[] = [];
+    for (const e of entries) {
+      if (e.kind === "station") {
+        const s = stationsByCode.get(e.code);
+        if (s) items.push({ kind: "station", station: s, key: `s-${s.code}` });
+      } else if (e.kind === "place" && e.place) {
+        items.push({ kind: "place", place: e.place, key: `p-${e.place.id}` });
       }
-      return merged.slice(0, MAX_RECENTS);
-    });
+    }
+    /* eslint-disable-next-line react-hooks/set-state-in-effect */
+    setRecents(items.slice(0, 5));
   }, [open]);
 
   const { onlinePlaces, placeResults } = useSettingsStore((s) => s.settings);
@@ -387,6 +301,18 @@ export function StationSearch({ onSelectStation, onSelectPlace }: StationSearchP
   // Hardware/gesture back closes the palette before it leaves the page.
   useBackLayer(open, () => close());
 
+  // Something else on the page took over (a station tapped on the map in /v2):
+  // the palette gets out of the way, but a first render with a signal already
+  // set must not close a palette the rider just opened.
+  const seenSignal = useRef(closeSignal);
+  useEffect(() => {
+    if (closeSignal === seenSignal.current) return;
+    seenSignal.current = closeSignal;
+    setOpen(false);
+    setQuery("");
+    setActive(0);
+  }, [closeSignal]);
+
   // ARIA combobox keyboard model: arrows move the highlighted result without
   // leaving the input, Enter picks it, Escape closes and returns focus.
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -408,27 +334,18 @@ export function StationSearch({ onSelectStation, onSelectPlace }: StationSearchP
   const select = (item: Item) => {
     if (item.kind === "station") onSelectStation(item.station);
     else onSelectPlace(item.place);
-    const recent: Item =
-      item.kind === "station"
-        ? { kind: "station", station: item.station, key: item.key }
-        : { kind: "place", place: item.place, key: item.key };
-    // Keep the recent visible in memory for this visit (including Google
-    // results), but persist only stations and bundled local places.
-    setRecents((prev) => [recent, ...prev.filter((e) => e.key !== recent.key)].slice(0, MAX_RECENTS));
-    if (recent.kind === "station" || isLocalPlace(recent.place)) {
-      try {
-        const entry: RecentEntry =
-          recent.kind === "station"
-            ? { kind: "station", code: recent.station.code }
-            : { kind: "place", place: recent.place };
-        const stored = parseRecentEntries(localStorage.getItem(RECENTS_KEY));
-        const key = recent.key;
-        const filtered = stored.filter((e) =>
-          e.kind === "station" ? `s-${e.code}` !== key : `p-${e.place.id}` !== key,
-        );
-        localStorage.setItem(RECENTS_KEY, JSON.stringify([entry, ...filtered].slice(0, MAX_RECENTS)));
-      } catch {}
-    }
+    // Record recent
+    try {
+      const raw = JSON.parse(localStorage.getItem(RECENTS_KEY) || "[]") as RecentEntry[];
+      const entry: RecentEntry =
+        item.kind === "station" ? { kind: "station", code: item.station.code } : { kind: "place", place: item.place };
+      const key = item.kind === "station" ? `s-${item.station.code}` : `p-${item.place.id}`;
+      const filtered = raw.filter((e) =>
+        e.kind === "station" ? `s-${e.code}` !== key : `p-${e.place.id}` !== key,
+      );
+      filtered.unshift(entry);
+      localStorage.setItem(RECENTS_KEY, JSON.stringify(filtered.slice(0, 5)));
+    } catch {}
     close();
   };
 

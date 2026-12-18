@@ -1,7 +1,7 @@
 import * as maplibregl from "maplibre-gl";
 import { serverNow, useArrivalsStore } from "@/lib/arrivals-store";
 import { strings, useLangStore } from "@/lib/i18n";
-import { stationLineSegments, type LineSegments } from "@/lib/line-geometry";
+import type { LineSegments } from "@/lib/line-geometry";
 import { estimateTrains, trainOnRoute, type TrainEstimate } from "@/lib/live-trains";
 import { useSettingsStore, type Settings } from "@/lib/settings-store";
 import {
@@ -166,9 +166,7 @@ interface LiveTrainsOptions {
  * card that follows it.
  */
 export function startLiveTrains(map: maplibregl.Map, { getSegments, getRouteHops, stationHitLayer }: LiveTrainsOptions): () => void {
-  let place = createTrainPlacer();
-  let placedSegments: LineSegments | null = null;
-  let straightSegments: LineSegments | null = null;
+  const place = createTrainPlacer();
   let drawn = false;
   let latest = new Map<string, { train: TrainEstimate; at: [number, number] }>();
   let selected: { id: string; popup: maplibregl.Popup; title: HTMLElement; toward: HTMLElement; next: HTMLElement } | null =
@@ -295,17 +293,10 @@ export function startLiveTrains(map: maplibregl.Map, { getSegments, getRouteHops
   let drawnStyle = "";
   function frame() {
     if (document.hidden) return;
-    // Use the known curved track when it has arrived, otherwise the straight
-    // station-to-station stand-in, so trains still draw when curved geometry
-    // fails. Rebuild the placer when the geometry changes so cached hop paths
-    // pick up the curves once they land.
-    const requested = getSegments();
-    const segments =
-      requested && Object.keys(requested).length > 0 ? requested : (straightSegments ??= stationLineSegments());
-    if (segments !== placedSegments) {
-      placedSegments = segments;
-      place = createTrainPlacer();
-    }
+    // Until the track geometry arrives, hop paths would fall back to straight
+    // chords - don't cache those, just wait a tick.
+    const segments = getSegments();
+    if (!segments) return;
     const source = map.getSource<maplibregl.GeoJSONSource>(TRAINS_SOURCE);
     if (!source) return;
 
@@ -368,34 +359,18 @@ export function startLiveTrains(map: maplibregl.Map, { getSegments, getRouteHops
 
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // A timeout chain rather than an interval so the battery-saver setting
-  // takes effect on the next tick without restarting anything. The chain is
-  // stopped entirely while the tab is hidden and restarted on return, rather
-  // than waking up several times a second to skip frames.
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const stopTimer = () => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  };
+  // takes effect on the next tick without restarting anything.
+  let timer: ReturnType<typeof setTimeout>;
   const tick = () => {
-    if (document.hidden) {
-      stopTimer();
-      return;
-    }
     frame();
     const settings = useSettingsStore.getState().settings;
     timer = setTimeout(tick, reduced || settings.reduceMotion || settings.trainRate === "saver" ? REDUCED_MOTION_FRAME_MS : FRAME_MS);
   };
-  const onVisibility = () => {
-    stopTimer();
-    if (!document.hidden) tick();
-  };
-  if (!document.hidden) tick();
-  document.addEventListener("visibilitychange", onVisibility);
+  tick();
+  document.addEventListener("visibilitychange", frame);
   return () => {
-    stopTimer();
-    document.removeEventListener("visibilitychange", onVisibility);
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", frame);
     map.off("click", TRAINS_HIT_LAYER, onTrainClick);
     map.off("mouseenter", TRAINS_HIT_LAYER, onEnter);
     map.off("mouseleave", TRAINS_HIT_LAYER, onLeave);

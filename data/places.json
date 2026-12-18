@@ -115,7 +115,6 @@
     {
       "id": "osm-way-25505429",
       "name": "Emporium",
-      "nameTh": "เอ็มโพเรียม",
       "kind": "mall",
       "lat": 13.7300757,
       "lon": 100.5688421,
@@ -125,10 +124,6 @@
     {
       "id": "osm-way-157656710",
       "name": "Terminal 21",
-      "nameTh": "เทอร์มินอล 21",
-      "aliases": [
-        "Terminal21 Asok Shopping Mall"
-      ],
       "kind": "mall",
       "lat": 13.7379237,
       "lon": 100.5604208,
@@ -138,11 +133,6 @@
     {
       "id": "osm-way-680735864",
       "name": "ICONSIAM",
-      "nameTh": "ไอคอนสยาม",
-      "aliases": [
-        "ไอคอน สยาม",
-        "Icon Siam"
-      ],
       "kind": "mall",
       "lat": 13.7268256,
       "lon": 100.5103251,
@@ -152,7 +142,6 @@
     {
       "id": "osm-way-781138575",
       "name": "Siam Paragon",
-      "nameTh": "สยามพารากอน",
       "kind": "mall",
       "lat": 13.7468007,
       "lon": 100.5349375,
@@ -162,7 +151,6 @@
     {
       "id": "osm-way-318785712",
       "name": "EmQuartier",
-      "nameTh": "เอ็มควอเทียร์",
       "kind": "mall",
       "lat": 13.7319619,
       "lon": 100.5695423,
@@ -173,9 +161,6 @@
       "id": "osm-way-872380813",
       "name": "Yaowarat Road",
       "nameTh": "ถนนเยาวราช",
-      "aliases": [
-        "Yaowarat Road Bangkok China Town"
-      ],
       "kind": "attraction",
       "lat": 13.7406127,
       "lon": 100.5094182,
@@ -185,12 +170,6 @@
     {
       "id": "osm-way-157487610",
       "name": "MBK Center",
-      "nameTh": "เอ็มบีเคเซ็นเตอร์",
-      "aliases": [
-        "เอ็มบีเค",
-        "Mahboonkrong",
-        "มาบุญครอง"
-      ],
       "kind": "mall",
       "lat": 13.7445119,
       "lon": 100.5298569,
@@ -211,11 +190,6 @@
       "id": "osm-way-37911198",
       "name": "Chatuchak Market",
       "nameTh": "ตลาดนัดจตุจักร",
-      "aliases": [
-        "จตุจักร",
-        "JJ Market",
-        "Chatuchak Weekend Market"
-      ],
       "kind": "market",
       "lat": 13.8003894,
       "lon": 100.5503771,
@@ -225,11 +199,6 @@
     {
       "id": "osm-way-157482067",
       "name": "Central World",
-      "nameTh": "เซ็นทรัลเวิลด์",
-      "aliases": [
-        "เซ็นทรัลเวิลด์พลาซ่า",
-        "เซ็นทรัลเวิล์ดพลาซา"
-      ],
       "kind": "mall",
       "lat": 13.7465211,
       "lon": 100.5390066,
@@ -240,11 +209,6 @@
       "id": "osm-way-23483299",
       "name": "Lumphini Park",
       "nameTh": "สวนลุมพินี",
-      "aliases": [
-        "Lumpini Park",
-        "สวนลุม",
-        "Suan Lum"
-      ],
       "kind": "park",
       "lat": 13.7304754,
       "lon": 100.5416508,
@@ -265,13 +229,6 @@
       "id": "osm-way-23481741",
       "name": "Wat Arun",
       "nameTh": "วัดอรุณ",
-      "aliases": [
-        "Temple of the Dawn",
-        "วัดแจ้ง",
-        "วัดอรุณราชวราราม",
-        "วัดอรุณราชวรารามราชวรมหาวิหาร",
-        "Wat Arun Ratchawararam Ratchaworamahawihan"
-      ],
       "kind": "attraction",
       "lat": 13.7438235,
       "lon": 100.4884885,
@@ -282,10 +239,6 @@
       "id": "osm-way-23482754",
       "name": "Grand Palace",
       "nameTh": "พระบรมมหาราชวัง",
-      "aliases": [
-        "Grand Royal Palace",
-        "The Grand Palace & Wat Phra Kaew"
-      ],
       "kind": "attraction",
       "lat": 13.7495708,
       "lon": 100.4917924,
@@ -305,7 +258,6 @@
     {
       "id": "osm-way-145936260",
       "name": "IT Square",
-      "nameTh": "ไอทีสแควร์",
       "kind": "mall",
       "lat": 13.886266,
       "lon": 100.5811337,
@@ -315,7 +267,6 @@
     {
       "id": "osm-way-101521915",
       "name": "Union Mall",
-      "nameTh": "ยูเนี่ยน มอลล์",
       "kind": "mall",
       "lat": 13.8135689,
       "lon": 100.561908,
@@ -325,7 +276,6 @@
     {
       "id": "osm-way-105567376",
       "name": "Central Chaengwattana",
-      "nameTh": "เซ็นทรัลแจ้งวัฒนะ",
       "kind": "mall",
       "lat": 13.9036912,
       "lon": 100.5281904,
@@ -354,12 +304,6 @@
     {
       "id": "osm-way-176298735",
       "name": "Fortune Town",
-      "nameTh": "ฟอร์จูนทาวน์",
-      "aliases": [
-        "ซี.พี.ทาวเวอร์ 2",
-        "CP Tower 2",
-        "ฟอร์จูน"
-      ],
       "kind": "mall",
       "lat": 13.7587419,
       "lon": 100.5651381,
@@ -369,7 +313,6 @@
     {
       "id": "osm-way-176298728",
       "name": "Central Rama 9",
-      "nameTh": "เซ็นทรัล พระราม 9",
       "kind": "mall",
       "lat": 13.7585857,
       "lon": 100.5660869,
@@ -389,11 +332,6 @@
     {
       "id": "osm-way-157668553",
       "name": "Central Ladprao",
-      "nameTh": "เซ็นทรัล ลาดพร้าว",
-      "aliases": [
-        "Central Lardprao",
-        "Central Lat Phrao"
-      ],
       "kind": "mall",
       "lat": 13.8165939,
       "lon": 100.5608517,
@@ -403,7 +341,6 @@
     {
       "id": "osm-way-25787548",
       "name": "Gaysorn Amarin",
-      "nameTh": "เกษรอัมรินทร์",
       "kind": "mall",
       "lat": 13.7435258,
       "lon": 100.5412997,
@@ -413,10 +350,6 @@
     {
       "id": "osm-way-157770877",
       "name": "Siam Discovery",
-      "nameTh": "สยามดิสคัฟเวอรี่",
-      "aliases": [
-        "ดิสคัฟเวอรี่"
-      ],
       "kind": "mall",
       "lat": 13.7466796,
       "lon": 100.5314992,
@@ -436,7 +369,6 @@
     {
       "id": "osm-way-244115004",
       "name": "Central Embassy",
-      "nameTh": "เซ็นทรัล เอ็มบาสซี",
       "kind": "mall",
       "lat": 13.7440166,
       "lon": 100.546689,
@@ -486,13 +418,6 @@
       "id": "osm-way-156639205",
       "name": "Or Tor Kor Market",
       "nameTh": "ตลาด อ.ต.ก.",
-      "aliases": [
-        "ตลาด อตก",
-        "MOF",
-        "อตก",
-        "Marketing Organization for Farmers",
-        "องค์การตลาดเพื่อเกษตรกร"
-      ],
       "kind": "market",
       "lat": 13.7971301,
       "lon": 100.5475747,
@@ -542,9 +467,6 @@
       "id": "osm-way-23487332",
       "name": "Queen Sirikit Park",
       "nameTh": "สวนสมเด็จพระนางเจ้าสิริกิติ์ฯ",
-      "aliases": [
-        "สวนสิริกิติ์"
-      ],
       "kind": "park",
       "lat": 13.8068593,
       "lon": 100.5519729,
@@ -554,7 +476,6 @@
     {
       "id": "osm-way-359413315",
       "name": "Central Westgate",
-      "nameTh": "เซ็นทรัล เวสต์เกต",
       "kind": "mall",
       "lat": 13.8767926,
       "lon": 100.4116638,
@@ -615,10 +536,6 @@
       "id": "osm-way-31141565",
       "name": "Phenix",
       "nameTh": "พันธุ์ทิพย์พลาซ่า",
-      "aliases": [
-        "Panthip Plaza",
-        "พันธุ์ทิพย์"
-      ],
       "kind": "mall",
       "lat": 13.7504428,
       "lon": 100.5372723,
@@ -628,7 +545,6 @@
     {
       "id": "osm-way-31141613",
       "name": "Platinum Fashion Mall",
-      "nameTh": "เดอะ แพลทินัม แฟชั่น มอลล์",
       "kind": "mall",
       "lat": 13.7499969,
       "lon": 100.5396899,
@@ -708,11 +624,6 @@
       "id": "osm-way-1516377328",
       "name": "Khao San Road",
       "nameTh": "ถนนข้าวสาร",
-      "aliases": [
-        "ตรอกข้าวสาร",
-        "Khaosan Road",
-        "Trok Khaosan"
-      ],
       "kind": "attraction",
       "lat": 13.7588989,
       "lon": 100.497316,
@@ -742,9 +653,6 @@
       "id": "osm-way-248978431",
       "name": "Museum of Contemporary Art",
       "nameTh": "พิพิธภัณฑ์ศิลปะไทยร่วมสมัย",
-      "aliases": [
-        "MOCA"
-      ],
       "kind": "attraction",
       "lat": 13.8519103,
       "lon": 100.5626494,
@@ -765,10 +673,6 @@
       "id": "osm-way-1232616670",
       "name": "Chaloem La 56 Bridge",
       "nameTh": "สะพานเฉลิมหล้า 56",
-      "aliases": [
-        "สะพานหัวช้าง",
-        "Hua Chang Bridge"
-      ],
       "kind": "attraction",
       "lat": 13.7492315,
       "lon": 100.5312318,
@@ -779,10 +683,6 @@
       "id": "osm-way-83519055",
       "name": "Children's Discovery Museum",
       "nameTh": "พิพิธภัณฑ์เด็กกรุงเทพมหานคร",
-      "aliases": [
-        "พิพิธภัณฑ์เด็ก กทม.",
-        "Children's Museum"
-      ],
       "kind": "attraction",
       "lat": 13.8034166,
       "lon": 100.5507142,
@@ -812,7 +712,6 @@
     {
       "id": "osm-way-1193840615",
       "name": "Thai-Chinese Hall of Commerce",
-      "nameTh": "อาคารหอการค้าไทย-จีน",
       "kind": "attraction",
       "lat": 13.7186384,
       "lon": 100.5214994,
@@ -862,12 +761,6 @@
       "id": "osm-way-138948425",
       "name": "Nightingale Mall",
       "nameTh": "ห้างไนติงเกล",
-      "aliases": [
-        "ห้างไนติงเกล-โอลิมปิค",
-        "ไนติงเกล-โอลิมปิค",
-        "Nightingale–Olympic Mall",
-        "Nightingale–Olympic"
-      ],
       "kind": "attraction",
       "lat": 13.7454923,
       "lon": 100.49924,
@@ -878,9 +771,6 @@
       "id": "osm-way-32011053",
       "name": "Wat Suthat Thep Wararam Ratchaworamahawihan",
       "nameTh": "วัดสุทัศนเทพวรารามราชวรมหาวิหาร",
-      "aliases": [
-        "วัดสุทัศนเทพวราราม"
-      ],
       "kind": "attraction",
       "lat": 13.7501169,
       "lon": 100.5009642,
@@ -891,10 +781,6 @@
       "id": "osm-way-23487550",
       "name": "Wachirabenchathat Park",
       "nameTh": "สวนวชิรเบญจทัศ",
-      "aliases": [
-        "สวนรถไฟ",
-        "Rot Fai Park"
-      ],
       "kind": "park",
       "lat": 13.8126898,
       "lon": 100.5542426,
@@ -994,9 +880,6 @@
       "id": "osm-way-178353988",
       "name": "Giant Swing",
       "nameTh": "เสาชิงช้า",
-      "aliases": [
-        "Sao Ching Sa"
-      ],
       "kind": "attraction",
       "lat": 13.7518086,
       "lon": 100.5012782,
@@ -1007,12 +890,6 @@
       "id": "osm-way-231405193",
       "name": "Old Customs House",
       "nameTh": "ศุลกสถาน",
-      "aliases": [
-        "โรงภาษีร้อยชักสาม",
-        "โรงภาษีเก่า",
-        "ฟ้าซีกวน",
-        "แป๊ะลั่นซา"
-      ],
       "kind": "attraction",
       "lat": 13.7252442,
       "lon": 100.5139315,
@@ -1042,10 +919,6 @@
       "id": "osm-node-373098282",
       "name": "Museum of Natural History",
       "nameTh": "พิพิธภัณฑสถานธรรมชาติวิทยา",
-      "aliases": [
-        "พิพิธภัณฑสถานธรรมชาติวิทยาแห่งจุฬาลงกรณ์มหาวิทยาลัย",
-        "Museum of Natural History, Chulalongkorn University"
-      ],
       "kind": "attraction",
       "lat": 13.7374778,
       "lon": 100.5300846,
@@ -1065,7 +938,6 @@
     {
       "id": "osm-way-96359391",
       "name": "The Mall Bangkae",
-      "nameTh": "เดอะมอลล์ บางแค",
       "kind": "mall",
       "lat": 13.713274,
       "lon": 100.4078613,
@@ -1076,10 +948,6 @@
       "id": "osm-way-1348245391",
       "name": "Wang Derm Palace",
       "nameTh": "พระราชวังเดิม",
-      "aliases": [
-        "พระราชวังกรุงธนบุรี",
-        "Thonburi Palace"
-      ],
       "kind": "attraction",
       "lat": 13.742463,
       "lon": 100.4897263,
@@ -1120,11 +988,6 @@
       "id": "osm-way-138947464",
       "name": "Wat Ratchabophit Sathit Maha Simaram Ratchaworawihan",
       "nameTh": "วัดราชบพิธสถิตมหาสีมารามราชวรวิหาร",
-      "aliases": [
-        "วัดราชบพิธสถิตมหาสีมาราม",
-        "วัดราชบพิธ",
-        "Wat Ratchabophit"
-      ],
       "kind": "attraction",
       "lat": 13.7490605,
       "lon": 100.4971839,
@@ -1134,7 +997,6 @@
     {
       "id": "osm-way-25745689",
       "name": "Big C Supercenter",
-      "nameTh": "บิ๊กซี ซูเปอร์เซ็นเตอร์",
       "kind": "mall",
       "lat": 13.7470519,
       "lon": 100.5416309,
@@ -1144,7 +1006,6 @@
     {
       "id": "osm-way-30754265",
       "name": "The Mall Lifestore Tha Phra",
-      "nameTh": "เดอะมอลล์ไลฟ์สโตร์ ท่าพระ",
       "kind": "mall",
       "lat": 13.713566,
       "lon": 100.4800008,
@@ -1195,10 +1056,6 @@
       "id": "osm-way-241865727",
       "name": "M.R. Kukrit's Heritage Home",
       "nameTh": "บ้าน ม.ร.ว.คึกฤทธิ์ ปราโมช",
-      "aliases": [
-        "บ้านซอยสวนพลู",
-        "M.R. Kukrit's House"
-      ],
       "kind": "attraction",
       "lat": 13.7198439,
       "lon": 100.533692,
@@ -1218,9 +1075,6 @@
       "id": "osm-way-99029135",
       "name": "Santi Phap Park",
       "nameTh": "สวนสันติภาพ",
-      "aliases": [
-        "Peace Park"
-      ],
       "kind": "park",
       "lat": 13.7616096,
       "lon": 100.5407085,
@@ -1231,9 +1085,6 @@
       "id": "osm-node-5820861955",
       "name": "Pig Memorial",
       "nameTh": "อนุสาวรีย์หมู",
-      "aliases": [
-        "อนุสาวรีย์สหชาติ"
-      ],
       "kind": "attraction",
       "lat": 13.7498661,
       "lon": 100.49621,
@@ -1243,7 +1094,6 @@
     {
       "id": "osm-way-25620935",
       "name": "Central Bangna",
-      "nameTh": "เซ็นทรัลบางนา",
       "kind": "mall",
       "lat": 13.6695773,
       "lon": 100.6346164,
@@ -1281,11 +1131,6 @@
     {
       "id": "osm-way-231293478",
       "name": "ไปรษณีย์กลาง",
-      "aliases": [
-        "ไปรษณีย์กลาง บางรัก",
-        "ไปรษณีย์กลางบางรัก",
-        "General Post Office"
-      ],
       "kind": "attraction",
       "lat": 13.7271027,
       "lon": 100.5153313,
@@ -1306,10 +1151,6 @@
       "id": "osm-way-368893104",
       "name": "Train Night Market Ratchada",
       "nameTh": "ตลาดนัดรถไฟรัชดา",
-      "aliases": [
-        "ตลาดนัดรถไฟ รัชดา",
-        "Tarad Rot Fi Train Night Market Ratchada"
-      ],
       "kind": "market",
       "lat": 13.7671461,
       "lon": 100.5685054,
@@ -1329,7 +1170,6 @@
     {
       "id": "osm-way-539806478",
       "name": "Platinum Pop",
-      "nameTh": "แพลทินัม ป๊อป",
       "kind": "mall",
       "lat": 13.7480945,
       "lon": 100.5420539,
@@ -1450,10 +1290,6 @@
       "id": "osm-way-342352012",
       "name": "Wat Thep Thidaram Worawihan",
       "nameTh": "วัดเทพธิดารามวรวิหาร",
-      "aliases": [
-        "วัดเทพธิดาราม",
-        "Wat Thepthidaram"
-      ],
       "kind": "attraction",
       "lat": 13.753545,
       "lon": 100.5039635,
@@ -1531,9 +1367,6 @@
       "id": "osm-node-7328131724",
       "name": "Chatchayanuson 2480",
       "nameTh": "ฉัตรชยานุสสรณ ๒๔๘๐",
-      "aliases": [
-        "Chhatr-jayanussarana 2480"
-      ],
       "kind": "attraction",
       "lat": 13.7486882,
       "lon": 100.4966836,
@@ -1594,9 +1427,6 @@
       "id": "osm-way-784424312",
       "name": "Sukhuman Naruemit",
       "nameTh": "สุขุมาลนฤมิตร์",
-      "aliases": [
-        "Sukhumala Nrimitra"
-      ],
       "kind": "attraction",
       "lat": 13.7489068,
       "lon": 100.4966946,
@@ -1656,9 +1486,6 @@
       "id": "osm-way-784335817",
       "name": "Saowapha Praditsathan",
       "nameTh": "เสาวภาประดิษฐาน",
-      "aliases": [
-        "Saovabha Pradisathan"
-      ],
       "kind": "attraction",
       "lat": 13.7490887,
       "lon": 100.4967056,
@@ -1679,9 +1506,6 @@
       "id": "osm-way-23630232",
       "name": "Sanam Luang",
       "nameTh": "สนามหลวง",
-      "aliases": [
-        "ท้องสนามหลวง"
-      ],
       "kind": "park",
       "lat": 13.7551616,
       "lon": 100.4930693,
@@ -1692,9 +1516,6 @@
       "id": "osm-way-1562195823",
       "name": "Sripatum University",
       "nameTh": "มหาวิทยาลัยศรีปทุม",
-      "aliases": [
-        "SPU"
-      ],
       "kind": "university",
       "lat": 13.8549521,
       "lon": 100.5850672,
@@ -1714,10 +1535,6 @@
       "id": "osm-way-230010054",
       "name": "Wat Phra Kaew",
       "nameTh": "วัดพระศรีรัตนศาสดาราม",
-      "aliases": [
-        "Temple of the Emerald Buddha",
-        "วัดพระแก้ว"
-      ],
       "kind": "attraction",
       "lat": 13.7515102,
       "lon": 100.4926905,
@@ -1728,9 +1545,6 @@
       "id": "osm-way-784335818",
       "name": "Rangsi Watthana",
       "nameTh": "รังษีวัฒนา",
-      "aliases": [
-        "Rangsi Vadhana"
-      ],
       "kind": "attraction",
       "lat": 13.7492635,
       "lon": 100.4967041,
@@ -1770,9 +1584,6 @@
       "id": "osm-way-784335820",
       "name": "Sunanthanusawari",
       "nameTh": "สุนันทานุสาวรีย์",
-      "aliases": [
-        "Sunandanusavari"
-      ],
       "kind": "attraction",
       "lat": 13.7494564,
       "lon": 100.4967195,
@@ -1839,9 +1650,6 @@
       "id": "osm-way-118171998",
       "name": "Wat Mahannapharam Worawihan",
       "nameTh": "วัดมหรรณพารามวรวิหาร",
-      "aliases": [
-        "วัดมหรรณพาราม"
-      ],
       "kind": "attraction",
       "lat": 13.7547351,
       "lon": 100.4993781,
@@ -1901,10 +1709,6 @@
       "id": "osm-way-443471833",
       "name": "Chulalongkorn University Centennial Park",
       "nameTh": "อุทยาน 100 ปี จุฬาลงกรณ์มหาวิทยาลัย",
-      "aliases": [
-        "สวนจุฬาฯ ร้อยปี",
-        "อุทยานจุฬาฯ 100 ปี"
-      ],
       "kind": "park",
       "lat": 13.739626,
       "lon": 100.5238071,
@@ -1915,10 +1719,6 @@
       "id": "osm-way-125735340",
       "name": "Rajavithi Hospital",
       "nameTh": "โรงพยาบาลราชวิถี",
-      "aliases": [
-        "Ratchawithi Hospital",
-        "Rajvithi Hospital"
-      ],
       "kind": "hospital",
       "lat": 13.7640676,
       "lon": 100.5359605,
@@ -1958,9 +1758,6 @@
       "id": "osm-way-283722626",
       "name": "Health Learning Center",
       "nameTh": "ศูนย์เรียนรู้สุขภาวะ",
-      "aliases": [
-        "สำนักงานกองทุนสนับสนุนการสร้างเสริมสุขภาพ"
-      ],
       "kind": "attraction",
       "lat": 13.719534,
       "lon": 100.5429455,
@@ -2066,9 +1863,6 @@
       "id": "osm-way-864170465",
       "name": "Benchakitti Forest Park",
       "nameTh": "สวนป่าเบญจกิติ",
-      "aliases": [
-        "Benjakitti Forest Park"
-      ],
       "kind": "park",
       "lat": 13.7295625,
       "lon": 100.5546105,
@@ -2118,10 +1912,6 @@
       "id": "osm-node-4294122090",
       "name": "Channel 7 Boxing Stadium",
       "nameTh": "สนามมวยเวทีสถานีโทรทัศน์สีกองทัพบกช่อง 7",
-      "aliases": [
-        "สนามมวยช่อง 7",
-        "เวทีมวยไทย 7 สี"
-      ],
       "kind": "attraction",
       "lat": 13.8033784,
       "lon": 100.5569663,
@@ -2132,9 +1922,6 @@
       "id": "osm-way-1343480426",
       "name": "Birdwatching tower",
       "nameTh": "หอชมนก",
-      "aliases": [
-        "หอดูนก"
-      ],
       "kind": "attraction",
       "lat": 13.8057899,
       "lon": 100.551512,
@@ -2222,9 +2009,6 @@
       "id": "osm-node-5598274622",
       "name": "Wat Krathum Suea Pla",
       "nameTh": "วัดกระทุ่มเสือปลา",
-      "aliases": [
-        "วัดกระทุ่ม"
-      ],
       "kind": "attraction",
       "lat": 13.7229806,
       "lon": 100.6889969,
@@ -2381,10 +2165,6 @@
       "id": "osm-way-178788075",
       "name": "Queen Sirikit National Institute of Child Health",
       "nameTh": "สถาบันสุขภาพเด็กแห่งชาติมหาราชินี",
-      "aliases": [
-        "สถาบันสุขภาพเด็กฯ",
-        "Inst. of Child Health"
-      ],
       "kind": "hospital",
       "lat": 13.7655367,
       "lon": 100.5350533,
@@ -2403,7 +2183,6 @@
     {
       "id": "osm-way-175274042",
       "name": "Future Park Rangsit",
-      "nameTh": "ฟิวเจอร์พาร์ค รังสิต",
       "kind": "mall",
       "lat": 13.9888127,
       "lon": 100.6176675,
@@ -2511,9 +2290,6 @@
       "id": "osm-way-560594892",
       "name": "Maha Chetsadabodin Pavilion Court",
       "nameTh": "ลานพลับพลามหาเจษฎาบดินทร์",
-      "aliases": [
-        "ลานพลับพลาเจษฎาบดินทร์"
-      ],
       "kind": "park",
       "lat": 13.75556,
       "lon": 100.5047102,
@@ -2544,10 +2320,6 @@
       "id": "osm-way-229875823",
       "name": "Central Pinklao",
       "nameTh": "เซ็นทรัล ปิ่นเกล้า",
-      "aliases": [
-        "Central Plaza Pinklao",
-        "CentralPlaza Pinklao"
-      ],
       "kind": "mall",
       "lat": 13.7775017,
       "lon": 100.4759222,
@@ -2558,9 +2330,6 @@
       "id": "osm-way-178329987",
       "name": "Wat Maha That Yuwarat Rangsarit Ratchaworamahawihan",
       "nameTh": "วัดมหาธาตุยุวราชรังสฤษฎิ์ราชวรมหาวิหาร",
-      "aliases": [
-        "วัดมหาธาตุยุวราชรังสฤษฎิ์"
-      ],
       "kind": "attraction",
       "lat": 13.7547697,
       "lon": 100.4907979,
@@ -2657,10 +2426,6 @@
       "id": "osm-way-164008838",
       "name": "Klang Hospital",
       "nameTh": "โรงพยาบาลกลาง",
-      "aliases": [
-        "Central Hospital",
-        "Bangkok Metropolitan Administration General Hospital"
-      ],
       "kind": "hospital",
       "lat": 13.7464426,
       "lon": 100.5091776,
@@ -2736,10 +2501,6 @@
       "id": "osm-way-333227704",
       "name": "Wat Rakhang Kositaram Woramahawihan",
       "nameTh": "วัดระฆังโฆสิตารามวรมหาวิหาร",
-      "aliases": [
-        "วัดระฆังโฆสิตาราม",
-        "Wat Rakhang"
-      ],
       "kind": "attraction",
       "lat": 13.7525853,
       "lon": 100.4855718,
@@ -2789,10 +2550,6 @@
       "id": "osm-node-1645930798",
       "name": "Panyananthaphikkhu Chonprathan Medical Center",
       "nameTh": "ศูนย์การแพทย์ปัญญานันทภิกขุ ชลประทาน มหาวิทยาลัยศรีนครินทรวิโรฒ",
-      "aliases": [
-        "โรงพยาบาลชลประทาน",
-        "Royal Irrigation Department Hospital"
-      ],
       "kind": "hospital",
       "lat": 13.8999118,
       "lon": 100.5020172,
@@ -2802,10 +2559,6 @@
     {
       "id": "osm-way-196107455",
       "name": "Asiatique The Riverfront",
-      "nameTh": "เอเชียทีค เดอะ ริเวอร์ฟร้อนท์",
-      "aliases": [
-        "Asiatique: The Riverfront"
-      ],
       "kind": "mall",
       "lat": 13.7041944,
       "lon": 100.5027687,
@@ -2835,9 +2588,6 @@
       "id": "osm-way-176820836",
       "name": "Manangasila House",
       "nameTh": "บ้านมนังคศิลา",
-      "aliases": [
-        "Manangkhasila House"
-      ],
       "kind": "attraction",
       "lat": 13.7559563,
       "lon": 100.5192706,
@@ -2896,9 +2646,6 @@
       "id": "osm-way-1227050715",
       "name": "Phra Buddha Dhammakāya Thepmongkhon",
       "nameTh": "พระพุทธธรรมกายเทพมงคล",
-      "aliases": [
-        "Big Buddha"
-      ],
       "kind": "attraction",
       "lat": 13.7212563,
       "lon": 100.4711118,
@@ -2909,9 +2656,6 @@
       "id": "osm-way-157042377",
       "name": "Lotus's Sukkhaphiban 1",
       "nameTh": "โลตัส สุขาภิบาล 1",
-      "aliases": [
-        "Tesco Lotus"
-      ],
       "kind": "mall",
       "lat": 13.8256028,
       "lon": 100.6597666,
@@ -3371,9 +3115,6 @@
       "id": "osm-way-232884487",
       "name": "Hospital of the Faculty of Dentistry",
       "nameTh": "โรงพยาบาลคณะทันตแพทยศาสตร์",
-      "aliases": [
-        "อาคารสมเด็จย่า 93"
-      ],
       "kind": "hospital",
       "lat": 13.7432919,
       "lon": 100.5349465,
@@ -3414,9 +3155,6 @@
       "id": "osm-way-1186854016",
       "name": "MedPark Hospital",
       "nameTh": "โรงพยาบาลเมดพาร์ค",
-      "aliases": [
-        "Med Park Hospital"
-      ],
       "kind": "hospital",
       "lat": 13.7217239,
       "lon": 100.5566062,
@@ -3593,10 +3331,6 @@
     {
       "id": "osm-way-156924966",
       "name": "คณะทันตแพทยศาสตร์ มหาวิทยาลัยมหิดล",
-      "aliases": [
-        "คณะทันตแพทยศาสตร์",
-        "Fac. of Dentistry"
-      ],
       "kind": "university",
       "lat": 13.7641328,
       "lon": 100.5332577,
@@ -3607,11 +3341,6 @@
       "id": "osm-way-23630366",
       "name": "Chitralada Royal Villa",
       "nameTh": "พระตำหนักจิตรลดารโหฐาน",
-      "aliases": [
-        "Chitralada Palace",
-        "วังสวนจิตร",
-        "สวนจิตรลดา"
-      ],
       "kind": "attraction",
       "lat": 13.7683267,
       "lon": 100.5206063,
@@ -3776,11 +3505,6 @@
       "id": "osm-way-1543169884",
       "name": "National Institute of Development Administration",
       "nameTh": "สถาบันบัณฑิตพัฒนบริหารศาสตร์",
-      "aliases": [
-        "สพบ.",
-        "นิด้า",
-        "NIDA"
-      ],
       "kind": "university",
       "lat": 13.770217,
       "lon": 100.6536692,
@@ -3821,9 +3545,6 @@
       "id": "osm-way-1362542945",
       "name": "Rajamangala University of Technology Tawan-ok Chakrabongse Bhuwanat",
       "nameTh": "มหาวิทยาลัยเทคโนโลยีราชมงคลตะวันออก เขตพื้นที่จักรพงษภูวนารถ",
-      "aliases": [
-        "RMUTTO"
-      ],
       "kind": "university",
       "lat": 13.7780567,
       "lon": 100.5568015,
@@ -3873,9 +3594,6 @@
       "id": "osm-way-164007675",
       "name": "Hua Chiew Hospital",
       "nameTh": "โรงพยาบาลหัวเฉียว",
-      "aliases": [
-        "หัวเฉียว"
-      ],
       "kind": "hospital",
       "lat": 13.7500111,
       "lon": 100.515513,
@@ -3944,9 +3662,6 @@
       "id": "osm-way-30715477",
       "name": "Rajamangala University of Technology Krungthep",
       "nameTh": "มหาวิทยาลัยเทคโนโลยีราชมงคลกรุงเทพ",
-      "aliases": [
-        "UTK"
-      ],
       "kind": "university",
       "lat": 13.7135041,
       "lon": 100.5376935,
@@ -3957,9 +3672,6 @@
       "id": "osm-way-33042465",
       "name": "Suan Luang Rama IX",
       "nameTh": "สวนหลวง ร.๙",
-      "aliases": [
-        "King Rama IX Park"
-      ],
       "kind": "park",
       "lat": 13.6850925,
       "lon": 100.663784,
@@ -4056,7 +3768,6 @@
     {
       "id": "osm-way-94919091",
       "name": "Tesco Lotus",
-      "nameTh": "เทสโก โลตัส",
       "kind": "mall",
       "lat": 13.8546024,
       "lon": 100.5441187,
@@ -4087,9 +3798,6 @@
       "id": "osm-way-37906413",
       "name": "King Rama IX Memorial Park",
       "nameTh": "อุทยานเฉลิมพระเกียรติ รัชกาลที่ ๙",
-      "aliases": [
-        "อุทยานเฉลิมพระเกียรติพระบาทสมเด็จพระบรมชนกาธิเบศร มหาภูมิพลอดุลยเดชมหาราช บรมนาถบพิตร"
-      ],
       "kind": "park",
       "lat": 13.7619238,
       "lon": 100.5184259,
@@ -4130,9 +3838,6 @@
       "id": "osm-way-1434038190",
       "name": "SYH Hospital",
       "nameTh": "โรงพยาบาลเอส วาย เอช",
-      "aliases": [
-        "โรงพยาบาลสายหยุด"
-      ],
       "kind": "hospital",
       "lat": 13.8821509,
       "lon": 100.6076132,
@@ -4162,9 +3867,6 @@
       "id": "osm-way-173039143",
       "name": "Bangkok Adventist Hospital",
       "nameTh": "โรงพยาบาลมิชชั่น",
-      "aliases": [
-        "Mission Hospital"
-      ],
       "kind": "hospital",
       "lat": 13.7577321,
       "lon": 100.5191274,

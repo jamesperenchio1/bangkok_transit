@@ -24,7 +24,7 @@ const FIVE_MIN = 5 * 60_000;
 test.describe("station card states", () => {
   test("live: every known train in both directions, no staleness markers", async ({ page }) => {
     await serveArrivals(page, liveDocument);
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText("→ Kheha")).toBeVisible();
     await expect(card.getByText("→ Khu Khot")).toBeVisible();
@@ -41,7 +41,7 @@ test.describe("station card states", () => {
     const reading = arrivalsFor(SIAM, [4]);
     reading.platforms[1].trains = []; // upstream listed nothing for the other direction
     await serveArrivals(page, () => documentWith(reading));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.locator("ul")).toHaveCount(1);
     await expect(card.getByRole("listitem")).toHaveCount(1);
@@ -54,7 +54,7 @@ test.describe("station card states", () => {
   test("last known: old times stay up, counted down, flagged amber with their age", async ({ page }) => {
     // 5 min old, trains 12 and 20 min after *that* moment -> ~7 and ~15 min from now.
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     const first = card.locator("ul").nth(0).getByRole("listitem");
     await expect(first.first()).toContainText("7 min");
@@ -69,7 +69,7 @@ test.describe("station card states", () => {
     const carriedFrom = new Date(Date.now() - 3.5 * 60_000).toISOString().replace("Z", "");
     reading.platforms[1] = { ...reading.platforms[1], trains: reading.platforms[1].trains.slice(0, 1), carried_from: carriedFrom };
     await serveArrivals(page, () => documentWith(reading));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     // Both columns still list their trains; only the carried one is dated.
     await expect(card.getByText("→ Kheha")).toBeVisible();
@@ -85,7 +85,7 @@ test.describe("station card states", () => {
   test("not running: says so with the next service time, no doubled tilde", async ({ page }) => {
     const reading = { ...arrivalsFor(SIAM), service_active: false, next_service: "~05:30", platforms: [] };
     await serveArrivals(page, () => documentWith(reading));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText("Not running — next ~05:30")).toBeVisible();
     await expect(card).not.toContainText("~~");
@@ -93,7 +93,7 @@ test.describe("station card states", () => {
 
   test("source down with nothing held: names the outage", async ({ page }) => {
     await serveArrivals(page, downDocument);
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
   });
@@ -101,7 +101,7 @@ test.describe("station card states", () => {
   test("source down but old times held: still shows them, and says the source is down", async ({ page }) => {
     const down = downDocument();
     await serveArrivals(page, () => ({ ...documentWith(agedArrivals(SIAM, FIVE_MIN)), status: down.status }));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.locator("ul").nth(0).getByRole("listitem").first()).toContainText("7 min");
     await expect(card.getByText(/last known, source down/)).toBeVisible();
@@ -109,7 +109,7 @@ test.describe("station card states", () => {
 
   test("offline: held times stay and are labelled offline", async ({ page, context, problems }) => {
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/last known$/)).toBeVisible();
     const beforeOffline = problems.length;
@@ -121,7 +121,7 @@ test.describe("station card states", () => {
 
   test("unreachable server before any data: says times are unavailable, not blank", async ({ page, problems }) => {
     await failArrivals(page);
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/Live times unavailable$/)).toBeVisible();
     forgiveNetworkErrors(problems); // the refused requests are the scenario
@@ -130,7 +130,7 @@ test.describe("station card states", () => {
   test("a station with no live feed says so", async ({ page }) => {
     await serveArrivals(page, liveDocument);
     const noLive = stations.find((s) => !s.hasLiveArrivals)!;
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, noLive.nameEn);
     await expect(card.getByText("No live data for this line")).toBeVisible();
     await expect(card.getByRole("button", { name: /start/i })).toBeVisible();
@@ -138,7 +138,7 @@ test.describe("station card states", () => {
 
   test("Thai: directions, ages and the staleness note are all in Thai", async ({ page }) => {
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
-    await page.goto("/classic");
+    await page.goto("/");
     await page.locator("[data-lang-toggle]").click();
     const card = await openStationCard(page, "siam");
     await expect(card.getByText("→ เคหะฯ")).toBeVisible();
@@ -148,7 +148,7 @@ test.describe("station card states", () => {
 
   test("exits read the same on every surfaced station card", async ({ page, problems }) => {
     await serveArrivals(page, liveDocument);
-    await page.goto("/classic");
+    await page.goto("/");
     const withExits = await openStationCard(page, "Yaek Kor Por Aor");
     // The card used to print "Exits: Exit 1, Exit 2, Exit 3, Exit 4" as one
     // hard-coded English paragraph while the v2 sheet and station page spoke
@@ -166,24 +166,24 @@ test.describe("station card states", () => {
 
   test("a station with no exits still gets a labelled landmark, not a stray sentence", async ({ page, problems }) => {
     await serveArrivals(page, liveDocument);
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "Asok");
     await expect(card.getByText(/^Nearby:$/)).toBeVisible();
     forgiveNetworkErrors(problems);
   });
 
-  test("V2 station card shows the same facts", async ({ page }) => {
-    // The old /v2 station-sheet preview was retired at cutover; the equivalent
-    // station facts now live on the V2 Explore station card.
+  test("v2 sheet shows the same facts and can report an issue", async ({ page }) => {
     await serveArrivals(page, liveDocument);
-    await page.goto("/");
-    await page.getByRole("button", { name: "Explore", exact: true }).click();
-    await page.getByRole("searchbox", { name: "Filter stations" }).fill("Yaek Kor Por Aor");
-    await page.getByRole("button", { name: "Show on map: Yaek Kor Por Aor", exact: true }).click();
-    const card = page.locator(".v2-explore-station-card");
-    await expect(card).toBeVisible();
-    await expect(card.locator("dt", { hasText: /^Exits$/ })).toBeVisible();
-    await expect(card.getByText("1–4", { exact: true })).toBeVisible();
+    await page.goto("/v2");
+    await page.getByRole("button", { name: /Search stations|ค้นหา/ }).click();
+    await page.getByRole("combobox").fill("Yaek Kor Por Aor");
+    await page.getByRole("option").first().click();
+    const sheet = page.getByRole("dialog", { name: /Yaek Kor Por Aor/ });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText(/^Exits:$/)).toBeVisible();
+    await expect(sheet.getByText("1–4", { exact: true })).toBeVisible();
+    // The sheet shipped without the report affordance the popup has always had.
+    await expect(sheet.getByText(/Something off\? Report it/)).toBeVisible();
   });
 
   test("3am: a next-day countdown is replaced by the service-hours message", async ({ page }) => {
@@ -213,7 +213,7 @@ test.describe("station card states", () => {
     // Served through the in-page fetch, not page.route: the service worker can
     // answer arrivals.json where Playwright's routing cannot reach.
     await serveArrivals(page, () => ({ ...documentWith(reading), poll }));
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "Yaek Kor Por Aor");
     await expect(card.getByText(/Service has not started yet/)).toBeVisible();
     await expect(card).not.toContainText("121 min");

@@ -47,10 +47,10 @@
   ],
   "shortcuts": [
     {
-      "name": "Classic map",
-      "short_name": "Classic",
-      "description": "Open the classic map and nearest-station shortcut",
-      "url": "/classic",
+      "name": "Nearest station",
+      "short_name": "Nearest",
+      "description": "Start a route from the station closest to you",
+      "url": "/?near=1",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {

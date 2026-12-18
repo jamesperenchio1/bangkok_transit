@@ -46,11 +46,7 @@ export interface StopAlert {
  * vibration, on-screen alert, notification) as each target station is
  * reached. Entirely on-device: no network, so it works offline.
  */
-export function useStopAlert(
-  path: PathResult | null,
-  position: GeoPosition | null,
-  onEnable?: () => void,
-): StopAlert {
+export function useStopAlert(path: PathResult | null, position: GeoPosition | null): StopAlert {
   const [settings, setSettings] = useState<AlertSettings>(DEFAULT_ALERT_SETTINGS);
   const [active, setActive] = useState<AlertTarget | null>(null);
   const rung = useRef(new Set<number>());
@@ -76,13 +72,11 @@ export function useStopAlert(
       return next;
     });
     if (patch.enabled) {
-      // Inside the tap that enabled it, where browsers allow audio, prompts
-      // and a location request.
+      // Inside the tap that enabled it, where browsers allow audio and prompts.
       unlockAudio();
       void requestNotifications();
-      onEnable?.();
     }
-  }, [onEnable]);
+  }, []);
 
   const watching = settings.enabled && path !== null;
 

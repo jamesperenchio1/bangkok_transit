@@ -61,13 +61,8 @@ export function tripTiming(
   let waitMinutes: number | null = null;
   let waitLive = false;
 
-  // The router records the boarding direction on the leg where the rider
-  // waits - the stop or walk before the first ride - not on the ride itself.
-  const rideIndex = path.legs.indexOf(leg);
-  const boarding = path.legs[rideIndex - 1] ?? leg;
-  const toward = boarding.boardToward ?? leg.boardToward;
-  if (arrivals && arrivals.service_active && toward) {
-    const platform = arrivals.platforms.find((p) => p.direction_key === toward.code);
+  if (arrivals && arrivals.service_active && leg.boardToward) {
+    const platform = arrivals.platforms.find((p) => p.direction_key === leg.boardToward?.code);
     if (platform) {
       const next = upcomingTrains(platform.trains, arrivals.timestamp, typeof now === "number" ? now : now.getTime())[0];
       if (next?.left !== null && next?.left !== undefined) {

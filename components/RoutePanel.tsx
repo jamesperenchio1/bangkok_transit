@@ -14,7 +14,7 @@ import {
   updatedAgoLabel,
 } from "@/lib/format-eta";
 import { shownCode, type LineKey, type Station } from "@/data/stations";
-import type { PathResult } from "@/lib/transit-graph";
+import { terminusInDirection, type PathResult } from "@/lib/transit-graph";
 import type { GeoPosition } from "@/lib/use-geolocation";
 import { LINE_COLORS, lineName } from "@/lib/line-colors";
 import { stationName, useT } from "@/lib/i18n";
@@ -50,11 +50,21 @@ function GoogleMapsLink({ href }: { href: string }) {
   );
 }
 
-// The router already counts a change at every boarding after the first,
-// including walking transfers. Adding another count for the walk overstated
-// connected journeys.
+// A walking transfer that ends in a ride is a change the rider has to make, but
+// the graph only counts line swaps. Counting it keeps "no changes" from
+// contradicting a "64 m walk" on the same line.
 function effectiveChanges(path: PathResult) {
-  return path.changes;
+  let extra = 0;
+  path.legs.forEach((leg, i) => {
+    if (
+      leg.mode === "walk" &&
+      (leg.walkMeters ?? 0) > 0 &&
+      path.legs.slice(i).some((later) => later.mode === "ride")
+    ) {
+      extra += 1;
+    }
+  });
+  return path.changes + extra;
 }
 
 // Remembered for the session: a rider who expanded the stops once usually
@@ -455,7 +465,7 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                   <X size={20} aria-hidden="true" />
                 </button>
               </div>
-              {state.path && <RouteSummary path={state.path} changes={changes} totalMinutes={totalMinutes} finalWalk={finalWalk} firstWalk={firstWalk} />}
+              {state.path && <RouteSummary path={state.path} changes={changes} finalWalk={finalWalk} firstWalk={firstWalk} />}
             {state.path && (
               <div className="flex flex-wrap gap-2 px-4 pt-2">
                 <button
@@ -651,7 +661,7 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                           // Live times for the platform this route boards from.
                           <LiveEta
                             station={leg.station}
-                            directionKey={leg.boardToward.code}
+                            directionKey={terminusInDirection(nextLeg.line, leg.station.code, leg.station.code)}
                           />
                         )}
                         {leg.boardToward && !leg.station.hasLiveArrivals && nextLeg?.line && (
@@ -745,13 +755,11 @@ export function fareText(t: ReturnType<typeof useT>["t"], fare: FareResult | nul
 function RouteSummary({
   path,
   changes,
-  totalMinutes,
   finalWalk,
   firstWalk,
 }: {
   path: PathResult;
   changes: number;
-  totalMinutes: number;
   finalWalk?: FinalWalk | null;
   firstWalk?: FinalWalk | null;
 }) {
@@ -759,7 +767,7 @@ function RouteSummary({
   const parts = [t.stops(path.stops), t.changes(changes)];
   const walkMeters = path.walkMeters + (finalWalk?.meters ?? 0) + (firstWalk?.meters ?? 0);
   if (walkMeters > 0) parts.push(t.walk(distanceLabel(walkMeters, lang)));
-  parts.push(t.aboutMinutes(totalMinutes));
+  parts.push(t.aboutMinutes(Math.round(path.minutes + (finalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0))));
   const showFare = useSettingsStore((s) => s.settings.showFare);
   const fares = useFares(showFare);
   const fare = showFare ? computeFare(path, fares) : null;
@@ -820,9 +828,8 @@ function LiveEta({ station, directionKey }: { station: Station; directionKey?: s
   }
   // Falls back to the first platform when the direction can't be matched
   // (e.g. a short-working train's platform reports a different terminus).
-  // Never fall back to another platform: that can show a train going the
-  // opposite way with no indication. No matching direction means no live time.
-  const platform = data.platforms?.find((p) => directionKey && p.direction_key === directionKey);
+  const platform =
+    data.platforms?.find((p) => directionKey && p.direction_key === directionKey) ?? data.platforms?.[0];
   const trains = upcomingTrains(platform?.trains ?? [], data.timestamp, now);
   const [next, ...upcoming] = trains;
   if (!next) return null;

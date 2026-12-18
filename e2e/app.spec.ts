@@ -9,7 +9,7 @@ test.describe("map", () => {
   });
 
   test("loads the network with station labels", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await expect(page.getByRole("heading", { name: "Bangkok Transit" })).toBeVisible();
     await mapReady(page);
     const labels = await page.evaluate(async () => {
@@ -22,7 +22,7 @@ test.describe("map", () => {
   });
 
   test("opens a station card by tapping its marker, with live times", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     const point = await page.evaluate(async ([lon, lat]) => {
       const map = (window as unknown as { __map: import("maplibre-gl").Map }).__map;
@@ -43,9 +43,7 @@ test.describe("map", () => {
   });
 
   test("offers the nearest station from the rider's location", async ({ page }) => {
-    await page.goto("/classic");
-    // Location is user-initiated: the rider taps the locate button first.
-    await page.getByRole("button", { name: "Use my location" }).click();
+    await page.goto("/");
     const pill = page.getByRole("button", { name: /Nearest: Siam/ });
     await expect(pill).toBeVisible();
     await pill.click();
@@ -53,7 +51,7 @@ test.describe("map", () => {
   });
 
   test("search is forgiving about spacing and finds the right station by code", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByPlaceholder("Search stations…").fill("phaya thai");
     await expect(page.getByRole("option", { name: /Phaya Thai.*N2/ })).toBeVisible();
@@ -71,7 +69,7 @@ test.describe("routes", () => {
   });
 
   test("plans a route from the card buttons and keeps it in the URL", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     const search = async (q: string) => {
       await page.getByRole("button", { name: "Search stations" }).click();
       await page.getByPlaceholder("Search stations…").fill(q);
@@ -90,19 +88,16 @@ test.describe("routes", () => {
   });
 
   test("shows a walking transfer instead of a duplicate station", async ({ page }) => {
-    await page.goto("/classic?from=N8&to=BL22");
+    await page.goto("/?from=N8&to=BL22");
     await page.getByRole("button", { name: "View route" }).click();
     const sheet = page.getByRole("dialog", { name: /Route from/ });
     await expect(sheet.getByText("Chatuchak Park")).toBeVisible();
     await expect(sheet.getByText(/Walk \d+ m from the previous station/)).toBeVisible();
-    // The router counts only boardings after the first, so walking from the
-    // BTS platform to the MRT platform before the first ride is not an extra
-    // change; the walk itself still appears in the summary.
-    await expect(sheet.getByText(/6 stops · no changes · \d+ m walk/)).toBeVisible();
+    await expect(sheet.getByText(/6 stops · 1 change · \d+ m walk/)).toBeVisible();
   });
 
   test("swaps and clears the route", async ({ page }) => {
-    await page.goto("/classic?from=W1&to=E1");
+    await page.goto("/?from=W1&to=E1");
     await page.getByRole("button", { name: "Swap start and destination" }).click();
     await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ from: "E1", to: "W1" });
     await page.getByRole("button", { name: "Clear", exact: true }).click();
@@ -113,7 +108,7 @@ test.describe("routes", () => {
 test.describe("language", () => {
   test("switches to Thai, flips back, and remembers the choice", async ({ page }) => {
     await serveArrivals(page, liveDocument);
-    await page.goto("/classic");
+    await page.goto("/");
     const toggle = page.locator("[data-lang-toggle]");
     // The button offers the language you are *not* in.
     await expect(toggle).toHaveText("TH");
@@ -133,7 +128,7 @@ test.describe("language", () => {
 test.describe("live data outage", () => {
   test("says the source is down rather than a generic error", async ({ page }) => {
     await serveArrivals(page, downDocument);
-    await page.goto("/classic");
+    await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
   });
