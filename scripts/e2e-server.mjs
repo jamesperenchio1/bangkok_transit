@@ -58,6 +58,9 @@ if (process.env.E2E_PREBUILT === "1") delete config.build;
 // The temp file sits in .wrangler/, so a relative assets dir would resolve
 // against that folder instead of the repo root.
 config.assets.directory = resolve(config.assets.directory);
+// Same for the paid-API Worker's entry (`main`): left relative it would be
+// looked up in .wrangler/ and wrangler would refuse to start.
+if (config.main) config.main = resolve(config.main);
 
 mkdirSync(CONFIG_DIR, { recursive: true });
 writeFileSync(TEMP_CONFIG, `${JSON.stringify(config, null, 2)}\n`);

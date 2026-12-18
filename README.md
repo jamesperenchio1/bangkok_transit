@@ -42,7 +42,7 @@ Preview: **[/v2](https://bangkok-transit.com/v2)** shows the next station UI —
 
 The relay is one small forwarder on a Thai home connection (`server/relay/`): BTS's API has answered `403` to every non-Thai address since 2026-12-12, and a Worker cannot change its egress. The poller is still the only thing that calls the API, so the cost model is unchanged.
 
-The site is a fully static Next.js export served as Cloudflare Workers static assets — no server code. Details, failure modes and the cost model: **[docs/architecture.md](docs/architecture.md)**. Dashboard configuration that isn't in code, and how to diagnose production: **[docs/operations.md](docs/operations.md)**.
+The site is a fully static Next.js export served as Cloudflare Workers static assets — no server code runs for page views. The only exception is a small pay-per-call x402 API for AI agents under `/api/*`. Details, failure modes and the cost model: **[docs/architecture.md](docs/architecture.md)**. Dashboard configuration that isn't in code, and how to diagnose production: **[docs/operations.md](docs/operations.md)**.
 
 ## Stack
 
