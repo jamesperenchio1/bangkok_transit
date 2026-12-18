@@ -9,6 +9,7 @@ import {
   forgiveNetworkErrors,
   liveDocument,
   openStationCard,
+  pinDaytime,
   serveArrivals,
   test,
 } from "./fixtures";
@@ -92,6 +93,7 @@ test.describe("station card states", () => {
   });
 
   test("source down with nothing held: names the outage", async ({ page }) => {
+    await pinDaytime(page);
     await serveArrivals(page, downDocument);
     await page.goto("/");
     const card = await openStationCard(page, "siam");
@@ -120,6 +122,7 @@ test.describe("station card states", () => {
   });
 
   test("unreachable server before any data: says times are unavailable, not blank", async ({ page, problems }) => {
+    await pinDaytime(page);
     await failArrivals(page);
     await page.goto("/");
     const card = await openStationCard(page, "siam");

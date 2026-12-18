@@ -87,9 +87,14 @@ const SYSTEM_OF: Record<LineKey, string> = {
   pink: "pink",
 };
 
+/**
+ * Gold shares the BTS fare table but sells its own ticket.
+ */
+const ticketOf = (line: LineKey) => (line === "gold" ? "gold" : SYSTEM_OF[line]);
+
 /** Whether changing between these lines means a new fare (tap out, tap in). */
 export function newFare(from: LineKey, to: LineKey): boolean {
-  return SYSTEM_OF[from] !== SYSTEM_OF[to];
+  return ticketOf(from) !== ticketOf(to);
 }
 
 export interface FareSegment {

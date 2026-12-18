@@ -426,17 +426,6 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                     </p>
                   )}
                   {state.path && <p className="text-sm text-neutral-700 dark:text-neutral-300">{t.arriveBy(arriveAt)}</p>}
-                  {timing?.warnings.map((w) => (
-                    <p
-                      key={`${w.line}-${w.station.code}`}
-                      role="status"
-                      className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs leading-snug text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                    >
-                      {w.kind === "lastTrain"
-                        ? t.warnLast(lineName(w.line, lang), clockLabel(w.last, lang))
-                        : t.warnClosed(lineName(w.line, lang), clockLabel(w.first, lang))}
-                    </p>
-                  ))}
                 </div>
                 {state && !going && (
                   <button
@@ -486,8 +475,25 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onFocusSta
                   <X size={20} aria-hidden="true" />
                 </button>
               </div>
-              {state.path && !going && <RouteSummary path={state.path} changes={changes} finalWalk={finalWalk} firstWalk={firstWalk} />}
             </div>
+
+            {/* Scrolls away: pinned, these would take most of a small phone's sheet. */}
+            {state.path && !going && (
+              <div className="shrink-0 px-4 pt-1">
+              {timing?.warnings.map((w) => (
+                <p
+                  key={`${w.line}-${w.station.code}`}
+                  role="status"
+                  className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs leading-snug text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                >
+                  {w.kind === "lastTrain"
+                    ? t.warnLast(lineName(w.line, lang), clockLabel(w.last, lang))
+                    : t.warnClosed(lineName(w.line, lang), clockLabel(w.first, lang))}
+                </p>
+              ))}
+                <RouteSummary path={state.path} changes={changes} finalWalk={finalWalk} firstWalk={firstWalk} />
+              </div>
+            )}
 
             {going && state.path ? (
               <GoView steps={steps} position={userPosition} onEnd={() => setGoing(false)} />

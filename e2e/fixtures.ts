@@ -149,6 +149,11 @@ export function forgiveNetworkErrors(problems: string[], from = 0) {
 }
 
 /** Serves `doc` wherever the app fetches the live arrivals document. */
+/** Pin the page to midday in Bangkok, so service hours don't depend on when CI runs. Call before serveArrivals. */
+export async function pinDaytime(page: Page) {
+  await page.clock.install({ time: new Date(`${new Date().toISOString().slice(0, 10)}T05:00:00Z`) });
+}
+
 export async function serveArrivals(page: Page, doc: () => ArrivalsDocument) {
   await answerArrivalsInPage(page, doc);
   await page.route("**/arrivals.json", (route) =>

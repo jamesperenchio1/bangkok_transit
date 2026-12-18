@@ -60,10 +60,13 @@ function serviceWarnings(path: PathResult, offsetMinutes: number, now: number | 
     const line = next.line;
     const timetable = getService(line);
     if (!timetable) return;
-    const status = serviceStatus(line, now);
+    // Minutes until the rider is on that platform.
+    const lead = offsetMinutes + (leg.atMinutes ?? 0);
+    const then = serviceStatus(line, new Date(now).getTime() + lead * 60_000);
     const untilLast = minutesUntilLast(line, now);
-    const kind =
-      status !== "running" ? status : untilLast !== null && untilLast < offsetMinutes + (leg.atMinutes ?? 0) ? "lastTrain" : null;
+    // Running now but gone by then is its own warning; a line that opens on the way is none.
+    const missed = serviceStatus(line, now) === "running" && untilLast !== null && untilLast < lead;
+    const kind = missed ? "lastTrain" : then === "running" ? null : then;
     if (kind) out.push({ kind, line, station: leg.station, first: timetable.first, last: timetable.last });
   });
   return out;

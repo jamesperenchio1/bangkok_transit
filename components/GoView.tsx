@@ -9,7 +9,7 @@ import { stationName, useT } from "@/lib/i18n";
 
 /** One instruction at a time, large enough to read while walking. */
 export function GoView({
-  steps,
+  steps: planned,
   position,
   onEnd,
 }: {
@@ -18,6 +18,9 @@ export function GoView({
   onEnd: () => void;
 }) {
   const { lang, t } = useT();
+  // Held as planned when Start was pressed: the walk to the station drops out
+  // of the plan on arrival, which would renumber the steps under the rider.
+  const [steps] = useState(planned);
   const [state, setState] = useState<{ step: number; fix: typeof position }>({ step: 0, fix: null });
   // Each new fix may move the rider forward; a manual tap stands until the next one.
   if (position !== state.fix) {

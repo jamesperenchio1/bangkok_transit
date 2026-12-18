@@ -334,6 +334,9 @@ export function StationSearch({ field, onClose, onMyLocation, onShowStation, onS
   };
 
   const select = (item: Item) => {
+    // Close first: the selection may open the other field (no location, so
+    // the start has to be asked for), and closing afterwards would undo that.
+    close();
     if (item.kind === "station") onSelectStation(item.station);
     else onSelectPlace(item.place);
     // Record recent
@@ -348,7 +351,6 @@ export function StationSearch({ field, onClose, onMyLocation, onShowStation, onS
       filtered.unshift(entry);
       localStorage.setItem(RECENTS_KEY, JSON.stringify(filtered.slice(0, 5)));
     } catch {}
-    close();
   };
 
   if (!open) return null;

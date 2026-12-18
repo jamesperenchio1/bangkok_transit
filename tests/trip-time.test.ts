@@ -117,6 +117,12 @@ describe("door to door", () => {
     expect(timing.totalMinutes).toBe(Math.round(10.9 + timing.waitMinutes! + 12 + 27.2));
   });
 
+  it("does not call a line closed when it opens before the rider gets there", () => {
+    // 05:25 Bangkok: the Blue Line opens 05:30, the rider reaches it 12 minutes on.
+    const early = Date.UTC(2026, 0, 14, 22, 25);
+    expect(tripTiming(transfer, null, early).warnings.map((w) => w.line)).not.toContain("blue");
+  });
+
   it("warns about a later line that shuts before the rider reaches it", () => {
     const timing = tripTiming(transfer, null, nearlyMidnight);
     expect(timing.warnings.map((w) => [w.line, w.kind])).toEqual([["blue", "lastTrain"]]);
