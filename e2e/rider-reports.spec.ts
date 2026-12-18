@@ -13,7 +13,7 @@ test.describe("rider-reported errors", () => {
   });
 
   async function openSheet(page: import("@playwright/test").Page, from: string, to: string) {
-    await page.goto(`/classic?from=${from}&to=${to}`);
+    await page.goto(`/?from=${from}&to=${to}`);
     await page.getByRole("button", { name: "View route" }).click();
     return page.getByRole("dialog", { name: /Route from/ });
   }
@@ -49,7 +49,7 @@ test.describe("rider-reported errors", () => {
   });
 
   test("the map and the search box show the operator's codes, and search finds them", async ({ page }) => {
-    await page.goto("/classic");
+    await page.goto("/");
     await mapReady(page);
     // Centred on the station itself (from the data), so the narrow mobile viewport sees it too.
     const huaiKhwang = stationsByCode.get("BL23")!;

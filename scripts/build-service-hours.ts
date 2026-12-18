@@ -411,20 +411,6 @@ async function main(): Promise<void> {
       "BTS Sukhumvit/Silom first and last trains use the operator's published bounds (05:15 and 00:05); the feed's own frequency windows begin at 06:00.",
     lines,
   };
-  // A monthly refresh with the same feed values should produce no diff and
-  // therefore no spurious commit; only move generatedAt when something else
-  // in the derived document changed.
-  if (existsSync(OUT)) {
-    try {
-      const previous = JSON.parse(readFileSync(OUT, "utf8")) as typeof output;
-      const signature = (value: typeof output) => JSON.stringify({ ...value, generatedAt: undefined });
-      if (signature(previous) === signature(output) && typeof previous.generatedAt === "string") {
-        output.generatedAt = previous.generatedAt;
-      }
-    } catch {
-      // A missing or corrupt previous file is replaced by the fresh output.
-    }
-  }
   writeFileSync(OUT, JSON.stringify(output, null, 2) + "\n");
   console.log(`wrote ${path.relative(ROOT, OUT)} (feed ${feedInfo.feed_version ?? "unknown"})`);
   if (coverage.length) console.log(`notes:\n  ${coverage.join("\n  ")}`);

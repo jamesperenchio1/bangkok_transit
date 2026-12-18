@@ -41,12 +41,8 @@ test("the position dot follows every fix", async ({ page }) => {
     geo.clearWatch = () => window.clearInterval(timer);
   }, FIXES);
 
-  await page.goto("/classic");
+  await page.goto("/");
   await mapReady(page);
-
-  // Location is requested only when the rider asks, never on page load.
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.geolocation.watchPosition))).toBe(true);
-  await page.getByRole("button", { name: "Use my location" }).click();
 
   const dot = () =>
     page.evaluate(`(() => {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { AlertTriangle, ChevronDown, ChevronUp, Copy, Mail, X } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import {
@@ -53,41 +52,14 @@ function ReportSheet({ context, initialCategory, onClose }: SheetProps) {
   const [sendState, setSendState] = useState<"idle" | "sending" | "sent" | "failed" | "queued">("idle");
   const canSend = reportDeliveryEnabled();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    const previousFocus = document.activeElement as HTMLElement | null;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
 
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !dialogRef.current) return;
-      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), textarea, a[href], input, select, [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", onKey, true);
-      previousFocus?.focus?.();
+      document.body.style.overflow = prev;
     };
-  }, [onClose]);
+  }, []);
 
   const ctx: ReportContext = buildReportContext({
     ...context,
@@ -129,13 +101,9 @@ function ReportSheet({ context, initialCategory, onClose }: SheetProps) {
     }
   };
 
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
+  return (
     <div
-      ref={dialogRef}
-      tabIndex={-1}
-      className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/40 outline-none sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label={t.reportTitle}
@@ -277,8 +245,7 @@ function ReportSheet({ context, initialCategory, onClose }: SheetProps) {
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 
@@ -343,7 +310,7 @@ export function ReportIssue({
         <AlertTriangle size={14} aria-hidden="true" />
         {/* Narrow phones can't fit the word next to the other header
             controls; the icon plus aria-label keeps the target and the name. */}
-        <span className="hidden lg:inline">{t.report}</span>
+        <span className="hidden min-[420px]:inline">{t.report}</span>
       </button>
     ) : trigger === "link" ? (
       <button

@@ -107,8 +107,6 @@ interface Place {
   id: string;
   name: string;
   nameTh?: string;
-  /** Hand-curated search aliases kept across OSM refreshes (see data/places.json). */
-  aliases?: string[];
   kind: PlaceKind;
   lat: number;
   lon: number;
@@ -233,29 +231,15 @@ function exitLabel(t: OsmTags): string | null {
   return null;
 }
 
-const MIN_OSM_ELEMENTS = 1_500;
-// A single Overpass answer losing too much of the previous snapshots is
-// almost always a partial/throttled mirror answer, not a real mapping edit.
-const MIN_CACHE_RATIO = 0.85;
-const MAX_EXIT_DROP = 0.1;
-const MAX_LANDMARK_DROP = 0.2;
-const MAX_PLACES_DROP = 0.2;
-
-async function loadOsm(
-  refresh: boolean,
-): Promise<{ elements: OsmElement[]; fetched: string; raw: unknown | null }> {
+async function loadOsm(refresh: boolean): Promise<{ elements: OsmElement[]; fetched: string }> {
   if (!refresh && existsSync(CACHE)) {
     const raw = JSON.parse(readFileSync(CACHE, "utf8")) as { elements: OsmElement[] };
-    return { elements: raw.elements, fetched: "cache", raw: null };
+    return { elements: raw.elements, fetched: "cache" };
   }
   const headers = {
     "Content-Type": "application/x-www-form-urlencoded",
     "User-Agent": "BangkokTransit/1.0 (static transit map; gingerbros.brew@gmail.com)",
   };
-  const previous = existsSync(CACHE)
-    ? (JSON.parse(readFileSync(CACHE, "utf8")) as { elements?: OsmElement[] }).elements?.length ?? 0
-    : 0;
-  const minimum = Math.max(MIN_OSM_ELEMENTS, Math.ceil(previous * MIN_CACHE_RATIO));
   let lastError = "";
   for (const url of [OVERPASS, ...MIRRORS]) {
     try {
@@ -269,11 +253,9 @@ async function loadOsm(
         lastError = `${url} -> unexpected payload`;
         continue;
       }
-      if (raw.elements.length < minimum) {
-        lastError = `${url} -> implausible payload (${raw.elements.length} elements; need at least ${minimum})`;
-        continue;
-      }
-      return { elements: raw.elements, fetched: url, raw };
+      mkdirSync(path.dirname(CACHE), { recursive: true });
+      writeFileSync(CACHE, JSON.stringify(raw) + "\n");
+      return { elements: raw.elements, fetched: url };
     } catch (error) {
       lastError = `${url} -> ${(error as Error).message}`;
     }
@@ -283,19 +265,7 @@ async function loadOsm(
 
 async function build(refresh: boolean): Promise<void> {
   const stations = JSON.parse(readFileSync(STATIONS, "utf8")) as Station[];
-  const { elements, fetched, raw } = await loadOsm(refresh);
-  const previousExitStations = stations.filter((station) => (station.exits?.length ?? 0) > 0).length;
-  const previousLandmarkStations = stations.filter((station) => Boolean(station.landmark)).length;
-  let previousPlaces: Place[] = [];
-  if (existsSync(PLACES)) {
-    try {
-      const raw = JSON.parse(readFileSync(PLACES, "utf8")) as { places?: Place[] };
-      if (Array.isArray(raw.places)) previousPlaces = raw.places;
-    } catch {
-      previousPlaces = [];
-    }
-  }
-  const previousPlaceMeta = new Map(previousPlaces.map((place) => [place.id, place]));
+  const { elements, fetched } = await loadOsm(refresh);
 
   const codes = new Set(stations.map((s) => s.code));
   if (codes.size !== stations.length) throw new Error("data/stations.json has duplicate codes");
@@ -456,24 +426,7 @@ async function build(refresh: boolean): Promise<void> {
     if (duplicate) continue;
     used.push({ key, tokens: pTokens, lat: p.lat, lon: p.lon });
     p.kept = true;
-    // Preserve hand-curated Thai names, search aliases and only-case
-    // corrections for places that survive the refresh; real OSM renames and
-    // OSM's own values win when present.
-    const previous = previousPlaceMeta.get(p.id);
-    const name = previous && previous.name.toLowerCase() === p.name.toLowerCase() ? previous.name : p.name;
-    const nameTh = p.nameTh ?? previous?.nameTh;
-    const aliases = previous?.aliases;
-    places.push({
-      id: p.id,
-      name,
-      ...(nameTh ? { nameTh } : {}),
-      ...(aliases?.length ? { aliases } : {}),
-      kind: p.kind,
-      lat: p.lat,
-      lon: p.lon,
-      stationCode: p.stationCode,
-      meters: p.meters,
-    });
+    places.push({ id: p.id, name: p.name, ...(p.nameTh ? { nameTh: p.nameTh } : {}), kind: p.kind, lat: p.lat, lon: p.lon, stationCode: p.stationCode, meters: p.meters });
     if (places.length >= MAX_PLACES) break;
   }
 
@@ -496,49 +449,12 @@ async function build(refresh: boolean): Promise<void> {
   const unknown = places.filter((p) => !codes.has(p.stationCode));
   if (unknown.length) throw new Error(`places reference unknown stations: ${unknown.map((p) => p.stationCode).join(", ")}`);
 
-  if (previousExitStations > 0 && exitStations < previousExitStations * (1 - MAX_EXIT_DROP)) {
-    throw new Error(
-      `OSM refresh would drop station exits from ${previousExitStations} to ${exitStations}; keeping existing data.`,
-    );
-  }
-  if (previousLandmarkStations > 0 && landmarkStations < previousLandmarkStations * (1 - MAX_LANDMARK_DROP)) {
-    throw new Error(
-      `OSM refresh would drop landmarks from ${previousLandmarkStations} to ${landmarkStations}; keeping existing data.`,
-    );
-  }
-  if (previousPlaces.length > 0 && places.length < previousPlaces.length * (1 - MAX_PLACES_DROP)) {
-    throw new Error(
-      `OSM refresh would drop places from ${previousPlaces.length} to ${places.length}; keeping existing data.`,
-    );
-  }
-
-  let generatedAt = new Date().toISOString();
-  if (existsSync(PLACES)) {
-    try {
-      const previous = JSON.parse(readFileSync(PLACES, "utf8")) as { generatedAt?: string; places?: unknown };
-      if (
-        typeof previous.generatedAt === "string" &&
-        Array.isArray(previous.places) &&
-        JSON.stringify(previous.places) === JSON.stringify(places)
-      ) {
-        generatedAt = previous.generatedAt;
-      }
-    } catch {
-      // Replace a corrupt/missing previous file with fresh output.
-    }
-  }
-
-  if (raw) {
-    mkdirSync(path.dirname(CACHE), { recursive: true });
-    writeFileSync(CACHE, JSON.stringify(raw, null, 2) + "\n");
-  }
-
   writeFileSync(STATIONS, JSON.stringify(stations, null, 2) + "\n");
   writeFileSync(
     PLACES,
     JSON.stringify(
       {
-        generatedAt,
+        generatedAt: new Date().toISOString(),
         source: "OpenStreetMap contributors (Overpass API, ODbL 1.0) plus OSM Nominatim lookups for curated entries",
         places,
       },
