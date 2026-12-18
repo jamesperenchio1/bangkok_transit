@@ -8,8 +8,8 @@ import {
   failArrivals,
   forgiveNetworkErrors,
   liveDocument,
+  MIDDAY,
   openStationCard,
-  pinDaytime,
   serveArrivals,
   test,
 } from "./fixtures";
@@ -93,8 +93,8 @@ test.describe("station card states", () => {
   });
 
   test("source down with nothing held: names the outage", async ({ page }) => {
-    await pinDaytime(page);
-    await serveArrivals(page, downDocument);
+    await page.clock.install({ time: MIDDAY });
+    await serveArrivals(page, () => downDocument(MIDDAY.getTime()));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
@@ -122,7 +122,7 @@ test.describe("station card states", () => {
   });
 
   test("unreachable server before any data: says times are unavailable, not blank", async ({ page, problems }) => {
-    await pinDaytime(page);
+    await page.clock.install({ time: MIDDAY });
     await failArrivals(page);
     await page.goto("/");
     const card = await openStationCard(page, "siam");

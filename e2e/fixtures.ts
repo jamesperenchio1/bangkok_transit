@@ -74,8 +74,15 @@ export function liveDocument(): ArrivalsDocument {
   };
 }
 
-export function downDocument(): ArrivalsDocument {
-  const since = new Date(Date.now() - 20 * 60_000).toISOString();
+/**
+ * Midday in Bangkok. With nothing held, the card answers from the timetable
+ * outside service hours ("Service has not started yet") instead of naming the
+ * outage, so those tests pin the clock here to pass whenever CI happens to run.
+ */
+export const MIDDAY = new Date("2026-01-16T05:00:00Z");
+
+export function downDocument(now = Date.now()): ArrivalsDocument {
+  const since = new Date(now - 20 * 60_000).toISOString();
   return {
     arrivals: {},
     total: liveStations.length,
@@ -149,11 +156,6 @@ export function forgiveNetworkErrors(problems: string[], from = 0) {
 }
 
 /** Serves `doc` wherever the app fetches the live arrivals document. */
-/** Pin the page to midday in Bangkok, so service hours don't depend on when CI runs. Call before serveArrivals. */
-export async function pinDaytime(page: Page) {
-  await page.clock.install({ time: new Date(`${new Date().toISOString().slice(0, 10)}T05:00:00Z`) });
-}
-
 export async function serveArrivals(page: Page, doc: () => ArrivalsDocument) {
   await answerArrivalsInPage(page, doc);
   await page.route("**/arrivals.json", (route) =>

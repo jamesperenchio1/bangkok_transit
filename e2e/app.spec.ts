@@ -1,5 +1,5 @@
 import { stationsByCode } from "../data/stations";
-import { downDocument, expect, liveDocument, mapReady, openStationCard, pinDaytime, serveArrivals, test } from "./fixtures";
+import { downDocument, MIDDAY, expect, liveDocument, mapReady, openStationCard, serveArrivals, test } from "./fixtures";
 
 const siam = stationsByCode.get("CEN")!;
 
@@ -128,8 +128,8 @@ test.describe("language", () => {
 
 test.describe("live data outage", () => {
   test("says the source is down rather than a generic error", async ({ page }) => {
-    await pinDaytime(page);
-    await serveArrivals(page, downDocument);
+    await page.clock.install({ time: MIDDAY });
+    await serveArrivals(page, () => downDocument(MIDDAY.getTime()));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
