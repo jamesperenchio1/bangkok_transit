@@ -74,8 +74,15 @@ export function liveDocument(): ArrivalsDocument {
   };
 }
 
-export function downDocument(): ArrivalsDocument {
-  const since = new Date(Date.now() - 20 * 60_000).toISOString();
+/**
+ * Midday in Bangkok. With nothing held, the card answers from the timetable
+ * outside service hours ("Service has not started yet") instead of naming the
+ * outage, so those tests pin the clock here to pass whenever CI happens to run.
+ */
+export const MIDDAY = new Date("2026-01-16T05:00:00Z");
+
+export function downDocument(now = Date.now()): ArrivalsDocument {
+  const since = new Date(now - 20 * 60_000).toISOString();
   return {
     arrivals: {},
     total: liveStations.length,
