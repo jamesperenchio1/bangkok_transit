@@ -46,7 +46,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe("camera", () => {
   test("a station already on screen is selected without moving the map", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.evaluate(() => (window as unknown as { __map: MapLike }).__map.jumpTo({ center: [100.5341, 13.7455], zoom: 15.2 }));
     const before = await settled(page);
@@ -58,7 +58,7 @@ test.describe("camera", () => {
   });
 
   test("a far-away station is brought into view without zooming in tight on it", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.evaluate(() => (window as unknown as { __map: MapLike }).__map.jumpTo({ center: [100.62, 13.9], zoom: 10.5 }));
     await settled(page);
@@ -69,7 +69,7 @@ test.describe("camera", () => {
   });
 
   test("picking a destination keeps the chosen start in view", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await pick(page, "mo chit");
     await page.locator(".maplibregl-popup").getByRole("button", { name: /start/i }).click();
     await settled(page);
@@ -88,7 +88,7 @@ test.describe("camera", () => {
 
 test.describe("page stays put", () => {
   test("opening cards from search never scrolls the page sideways", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await pick(page, "siam");
     await settled(page);
@@ -99,7 +99,7 @@ test.describe("page stays put", () => {
   });
 
   test("focusing the card's close button off-screen cannot scroll the page", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     // What MapLibre does when a card opens: focus its close button. With the
     // button outside the viewport the browser tries to scroll it into view,

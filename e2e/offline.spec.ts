@@ -6,7 +6,7 @@ import { expect, forgiveNetworkErrors, liveDocument, mapReady, serveArrivals, te
  */
 test("opens and routes offline after one visit", async ({ page, context, problems }) => {
   await serveArrivals(page, liveDocument);
-  await page.goto("/");
+  await page.goto("/classic");
   await mapReady(page);
   // The worker must be installed and in control for a reload to be served from it.
   await page.evaluate(async () => {
@@ -19,7 +19,7 @@ test("opens and routes offline after one visit", async ({ page, context, problem
   await context.setOffline(true);
   // A shared route link, never opened before: the shell is precached and
   // query strings are ignored, so it still loads.
-  await page.goto("/?from=W1&to=E1");
+  await page.goto("/classic?from=W1&to=E1");
 
   await expect(page.getByRole("heading", { name: "Bangkok Transit" })).toBeVisible();
   await expect(page.getByText("Offline — live times paused")).toBeVisible();
@@ -41,7 +41,7 @@ test("opens and routes offline after one visit", async ({ page, context, problem
 
 test("caches clean page URLs only and never caches query-string navigations", async ({ page, context, problems }) => {
   await serveArrivals(page, liveDocument);
-  await page.goto("/");
+  await page.goto("/classic");
   await mapReady(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -87,7 +87,7 @@ test("caches clean page URLs only and never caches query-string navigations", as
 
 test("map style and TileJSON revalidate through the network instead of staying pinned in the tile cache", async ({ page }) => {
   await serveArrivals(page, liveDocument);
-  await page.goto("/");
+  await page.goto("/classic");
   await mapReady(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;

@@ -10,10 +10,12 @@ export function SettingsView({
   lang,
   s,
   onClearData,
+  onOpenHelp,
 }: {
   lang: Lang;
   s: V2Strings;
   onClearData: () => void;
+  onOpenHelp: () => void;
 }) {
   const { t } = useT();
   const settings = useSettingsStore((state) => state.settings);
@@ -106,7 +108,11 @@ export function SettingsView({
         </button>
       </section>
 
-      <Link href="/" className="v2-btn v2-btn--block">
+      <button type="button" className="v2-btn v2-btn--block" onClick={onOpenHelp}>
+        {s.helpKicker}
+      </button>
+
+      <Link href="/classic" className="v2-btn v2-btn--block">
         {s.classicLink}
       </Link>
     </div>

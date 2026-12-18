@@ -126,8 +126,16 @@ describe("public/_headers for agent discovery", () => {
     expect(links).toContain('rel="service-doc"');
     expect(links).toContain('rel="describedby"');
     expect(links).toContain('</md/index.md>; rel="alternate"; type="text/markdown"');
-    // The Early Hints ones stay.
-    expect(links).toContain("rel=preconnect");
-    expect(links).toContain("/line-geometry.json>; rel=preload");
+    // The V2 home is journey-first: the map's Early Hints preloads belong to
+    // the classic fallback, not the default root.
+    expect(links).not.toContain("rel=preconnect");
+    expect(links).not.toContain("/line-geometry.json>; rel=preload");
+  });
+
+  it("keeps the map Early Hints preloads on the classic fallback", () => {
+    const links = rule("/classic").filter((l) => l.startsWith("Link:")).join("\n");
+    expect(links).toContain("<https://tiles.openfreemap.org>; rel=preconnect");
+    expect(links).toContain("/styles/liberty>; rel=preload; as=fetch; crossorigin");
+    expect(links).toContain("/line-geometry.json>; rel=preload; as=fetch; crossorigin");
   });
 });

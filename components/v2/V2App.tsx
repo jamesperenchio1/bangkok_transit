@@ -36,6 +36,9 @@ const SavedView = dynamic(() => import("./SavedView").then((m) => m.SavedView), 
 const SettingsView = dynamic(() => import("./SettingsView").then((m) => m.SettingsView), {
   loading: ViewLoading,
 });
+const HelpView = dynamic(() => import("./HelpView").then((m) => m.HelpView), {
+  loading: ViewLoading,
+});
 import { buildTripPlans, journeyProgress, resolveActiveOption, type TripPlanResult } from "./journey";
 import { stringsFor } from "./strings";
 import {
@@ -64,6 +67,7 @@ type Tab = "home" | "explore" | "saved";
 type Screen =
   | { name: "tab"; tab: Tab }
   | { name: "settings" }
+  | { name: "help" }
   | { name: "plan"; from: Endpoint; to: Endpoint; now: number }
   | { name: "detail"; from: Endpoint; to: Endpoint; now: number; altId: string }
   | { name: "active" };
@@ -541,13 +545,15 @@ export function V2App() {
   const screenTitle =
     screen.name === "settings"
       ? t.settingsTitle
-      : screen.name === "plan"
-        ? s.planTitle
-        : screen.name === "detail"
-          ? s.routeDetailTitle
-          : screen.name === "active"
-            ? s.activeTitle
-            : t.appTitle;
+      : screen.name === "help"
+        ? s.helpTitle
+        : screen.name === "plan"
+          ? s.planTitle
+          : screen.name === "detail"
+            ? s.routeDetailTitle
+            : screen.name === "active"
+              ? s.activeTitle
+              : t.appTitle;
 
   return (
     <div className={`v2-root ${reduceMotion ? "v2-reduce-motion" : ""}`.trim()}>
@@ -608,7 +614,7 @@ export function V2App() {
           </div>
         )}
 
-        <main className="v2-main" id="v2-main">
+        <main className="v2-main" id="v2-main" tabIndex={0}>
           {screen.name === "tab" && screen.tab === "home" && (
             <HomeView
               lang={lang}
@@ -679,8 +685,15 @@ export function V2App() {
           )}
 
           {screen.name === "settings" && (
-            <SettingsView lang={lang} s={s} onClearData={() => setClearDataDialog(true)} />
+            <SettingsView
+              lang={lang}
+              s={s}
+              onClearData={() => setClearDataDialog(true)}
+              onOpenHelp={() => navigate({ name: "help" })}
+            />
           )}
+
+          {screen.name === "help" && <HelpView lang={lang} s={s} />}
 
           {(screen.name === "plan" || screen.name === "detail") && planResult && (
             <>

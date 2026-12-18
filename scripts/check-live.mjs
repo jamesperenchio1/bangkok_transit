@@ -51,16 +51,24 @@ if (site) {
   for (const header of ["content-security-policy", "x-content-type-options", "permissions-policy"]) {
     if (!site.headers.get(header)) fail(`${SITE_URL}: missing ${header} header`);
   }
-  // public/_headers: what Cloudflare's Early Hints turns into a 103. (The 103
-  // itself is invisible to fetch(); `curl -sv --http2 <site> 2>&1 | grep -i "< HTTP/2 103"`
-  // shows it, see docs/operations.md.)
+  // Agent discovery: the home page header names the catalog, the API
+  // description and the markdown twin.
   const link = site.headers.get("link") ?? "";
-  for (const want of ["rel=preconnect", "/styles/liberty", "/line-geometry.json"]) {
-    if (!link.includes(want)) fail(`${SITE_URL}: Link header is missing ${want} (public/_headers)`);
-  }
-  // Agent discovery: the same header names the catalog, the API description and the markdown twin.
   for (const want of ['rel="api-catalog"', 'rel="service-desc"', 'rel="alternate"; type="text/markdown"']) {
     if (!link.includes(want)) fail(`${SITE_URL}: Link header is missing ${want} (public/_headers)`);
+  }
+}
+
+// The classic fallback still opens on the map; its Link header carries the map
+// preloads that Cloudflare's Early Hints turns into a 103. (The 103 itself is
+// invisible to fetch(); `curl -sv --http2 <site>/classic 2>&1 | grep -i "< HTTP/2 103"`
+// shows it, see docs/operations.md.)
+const classic = await get(`${SITE_URL}/classic`);
+if (classic) {
+  if (!classic.ok) fail(`${SITE_URL}/classic: HTTP ${classic.status}`);
+  const link = classic.headers.get("link") ?? "";
+  for (const want of ["rel=preconnect", "/styles/liberty", "/line-geometry.json"]) {
+    if (!link.includes(want)) fail(`${SITE_URL}/classic: Link header is missing ${want} (public/_headers)`);
   }
 }
 

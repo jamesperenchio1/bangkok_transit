@@ -166,11 +166,6 @@ interface MapPopupEntry {
 
 export interface TransitMapProps {
   onSelectStation: (station: Station) => void;
-  /**
-   * /v2: a station tap opens the page's own sheet. When set, it replaces the
-   * map card entirely (no popup is opened for that station).
-   */
-  onStationOpen?: (station: Station) => void;
   /** A place card passes its place, so the route can end with the walk to it. */
   onSetStart: (station: Station, place?: Place) => void;
   onSetDestination: (station: Station, place?: Place) => void;
@@ -338,7 +333,6 @@ function withTransitLayers(map: maplibregl.Map, loaded: boolean, fn: () => void)
 
 export function TransitMap({
   onSelectStation,
-  onStationOpen,
   onSetStart,
   onSetDestination,
   startCode,
@@ -415,7 +409,6 @@ export function TransitMap({
   // needing to be re-registered on every render.
   const latest = useRef({
     onSelectStation,
-    onStationOpen,
     onSetStart,
     onSetDestination,
     startCode,
@@ -423,7 +416,7 @@ export function TransitMap({
     pathOptions,
   });
   useEffect(() => {
-    latest.current = { onSelectStation, onStationOpen, onSetStart, onSetDestination, startCode, destinationCode, pathOptions };
+    latest.current = { onSelectStation, onSetStart, onSetDestination, startCode, destinationCode, pathOptions };
   });
 
   // Create the map once per mount. Like the Leaflet canvas renderer this
@@ -859,12 +852,6 @@ export function TransitMap({
         const code = e.features?.[0]?.properties?.code as string | undefined;
         const station = code ? stations.find((s) => s.code === code) : undefined;
         if (!station) return;
-        // A page that draws its own station sheet (the /v2 preview) takes the
-        // tap instead of the map card. Everything else stays exactly as it was.
-        if (latest.current.onStationOpen) {
-          latest.current.onStationOpen(station);
-          return;
-        }
         latest.current.onSelectStation(station);
         openPopup(map, popupsRef, station, latest);
       });
@@ -1202,11 +1189,7 @@ export function TransitMap({
       // off screen); the rider's zoom level is never changed.
       const move = focusCamera(map, focusStation, other, padding, useSettingsStore.getState().settings.autoZoom);
       if (move) map.stop().easeTo({ ...move, duration: motionMs(600) });
-      // /v2 replaces the map card with the page's own sheet everywhere,
-      // including a station picked from search - otherwise the preview would
-      // show two different station UIs depending on how it was opened.
-      if (latest.current.onStationOpen) latest.current.onStationOpen(focusStation);
-      else openPopup(map, popupsRef, focusStation, latest);
+      openPopup(map, popupsRef, focusStation, latest);
     };
     if (loadedRef.current) apply();
     else map.once("style.load", apply);
@@ -1312,6 +1295,62 @@ function focusCamera(
     }
   }
   return { center: [target.lon, target.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM_FLOOR) };
+}
+
+/**
+ * Keep a place popup card inside the map. MapLibre flips a card below its
+ * point when it cannot fit above, but never pans the map to make either side
+ * fit; a tall card (the place plus its nearest station's BTS arrivals) could
+ * then sit partly below the fold with its Start/Destination buttons
+ * unreachable. The place popup is anchored above its pin, so after the card
+ * lays out - and whenever it resizes, as live arrivals arrive or the language
+ * changes - pan just enough to bring the whole card inside the map with a
+ * small margin. If the camera is still flying (a search pick), wait for that
+ * move to settle first. Station cards keep MapLibre's own placement and the
+ * "select a station already on screen without moving the map" contract.
+ */
+function keepPopupVisible(map: maplibregl.Map, popup: maplibregl.Popup, margin = 8) {
+  const el = popup.getElement();
+  if (!el) return;
+  let raf = 0;
+  const fit = () => {
+    raf = 0;
+    if (!popup.isOpen() || !el.isConnected) return;
+    if (map.isMoving()) {
+      raf = requestAnimationFrame(fit);
+      return;
+    }
+    const view = map.getContainer().getBoundingClientRect();
+    const card = el.getBoundingClientRect();
+    if (!card.width || !card.height) return;
+    let dx = 0;
+    let dy = 0;
+    if (card.left < view.left + margin) dx = view.left + margin - card.left;
+    else if (card.right > view.right - margin) dx = view.right - margin - card.right;
+    if (card.top < view.top + margin) dy = view.top + margin - card.top;
+    else if (card.bottom > view.bottom - margin) {
+      dy = view.bottom - margin - card.bottom;
+      // Taller than the map itself (short landscape phones): keep the top
+      // visible rather than pushing it behind the header.
+      if (card.top + dy < view.top + margin) dy = view.top + margin - card.top;
+    }
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    const center = map.unproject([view.width / 2 - dx, view.height / 2 - dy]);
+    map.easeTo({ center, duration: motionMs(180) });
+  };
+  const schedule = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(fit);
+  };
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+  observer?.observe(el);
+  popup.once("close", () => {
+    observer?.disconnect();
+    if (raf) cancelAnimationFrame(raf);
+  });
+  // The card is rendered after the popup is attached; the observer catches
+  // that first layout and every size change after it.
+  schedule();
 }
 
 function openPopup(
@@ -1421,6 +1460,7 @@ function openPlacePopup(
   const root = createRoot(container);
   const marker = new maplibregl.Marker({ color: "#dc2626" }).setLngLat([place.lon, place.lat]).addTo(map);
   const popup = new maplibregl.Popup({
+    anchor: "bottom",
     offset: 36,
     maxWidth: "min(300px, calc(100vw - 24px))",
     closeButton: true,
@@ -1452,6 +1492,7 @@ function openPlacePopup(
     queueMicrotask(unmount);
     if (popupsRef.current.get(PLACE_KEY)?.popup === popup) popupsRef.current.delete(PLACE_KEY);
   });
+  keepPopupVisible(map, popup);
 
   const render = () =>
     root.render(

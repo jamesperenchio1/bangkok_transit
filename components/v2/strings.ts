@@ -144,6 +144,10 @@ export interface V2Strings {
   clearDataConfirm: string;
   clearDataDone: string;
   liveLabel: string;
+  helpKicker: string;
+  helpTitle: string;
+  helpSubtitle: string;
+  helpSources: string;
   classicLink: string;
   offlineBanner: string;
   primaryNav: string;
@@ -287,7 +291,7 @@ const en: V2Strings = {
   unitsImperial: "Imperial",
   settingsDataTitle: "Offline & privacy",
   settingsDataBody:
-    "Routes, fares, stations and places come from files bundled with the app. Saved items stay in this browser. BTS live times use the same shared, CDN-cached feed as the classic app and never include your location.",
+    "Routes, fares, stations and places come from files bundled with the app. Saved items stay in this browser. BTS live times use the same shared, CDN-cached feed and never include your location.",
   clearDataAction: "Delete saved data",
   clearDataTitle: "Delete everything saved on this device?",
   clearDataBody:
@@ -295,7 +299,11 @@ const en: V2Strings = {
   clearDataConfirm: "Delete saved data",
   clearDataDone: "Saved data deleted.",
   liveLabel: "Live",
-  classicLink: "Open the classic app",
+  helpKicker: "Travel guide",
+  helpTitle: "Good to know",
+  helpSubtitle: "How times, fares, live data and offline mode work — with sources, and no guesses.",
+  helpSources: "Sources",
+  classicLink: "Open the classic map",
   offlineBanner: "Offline — routes, fares and saved trips still work.",
   primaryNav: "Primary navigation",
   tabHome: "Home",
@@ -438,7 +446,7 @@ const th: V2Strings = {
   unitsImperial: "อิมพีเรียล",
   settingsDataTitle: "ออฟไลน์และความเป็นส่วนตัว",
   settingsDataBody:
-    "เส้นทาง ค่าโดยสาร สถานี และสถานที่มาจากไฟล์ในแอป รายการที่บันทึกอยู่ในเบราว์เซอร์นี้ เวลารถ BTS ใช้ข้อมูลร่วมแบบแคชผ่าน CDN เดียวกับแอปเดิม และไม่เก็บตำแหน่งของคุณ",
+    "เส้นทาง ค่าโดยสาร สถานี และสถานที่มาจากไฟล์ในแอป รายการที่บันทึกอยู่ในเบราว์เซอร์นี้ เวลารถ BTS ใช้ข้อมูลร่วมแบบแคชผ่าน CDN และไม่เก็บตำแหน่งของคุณ",
   clearDataAction: "ลบข้อมูลที่บันทึกไว้",
   clearDataTitle: "ลบข้อมูลทั้งหมดที่บันทึกในอุปกรณ์นี้?",
   clearDataBody:
@@ -446,7 +454,11 @@ const th: V2Strings = {
   clearDataConfirm: "ลบข้อมูลที่บันทึกไว้",
   clearDataDone: "ลบข้อมูลที่บันทึกไว้แล้ว",
   liveLabel: "สด",
-  classicLink: "เปิดแอปแบบเดิม",
+  helpKicker: "คู่มือการเดินทาง",
+  helpTitle: "เรื่องที่ควรรู้",
+  helpSubtitle: "เวลา ค่าโดยสาร ข้อมูลสด และโหมดออฟไลน์ทำงานอย่างไร พร้อมแหล่งที่มาและไม่มีการเดา",
+  helpSources: "แหล่งข้อมูล",
+  classicLink: "เปิดแผนที่แบบเดิม",
   offlineBanner: "ออฟไลน์ — เส้นทาง ค่าโดยสาร และรายการที่บันทึกยังใช้งานได้",
   primaryNav: "เมนูหลัก",
   tabHome: "หน้าแรก",

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-12-16",
+  "description": "Original bilingual explanations of how Bangkok Transit presents journeys, fares, live data and gaps. Facts only; no operator wording is copied.",
+  "items": [
+    {
+      "id": "live-times-availability",
+      "category": "live",
+      "question": {
+        "en": "Why do some stations show live times and others do not?",
+        "th": "ทำไมบางสถานีแสดงเวลารถจริงและบางสถานีไม่แสดง"
+      },
+      "answer": {
+        "en": "Live BTS arrivals come from the shared BTS website feed and are available only at BTS Sukhumvit and Silom stations. Other lines use published timetables or scheduled estimates. The app never fills a missing live feed with invented times.",
+        "th": "เวลารถ BTS แบบสดมาจากฟีดเว็บไซต์ BTS ที่ใช้ร่วมกัน และมีเฉพาะสถานีรถไฟฟ้าบีทีเอสสายสุขุมวิทและสายสีลม สายอื่นใช้ตารางเวลาหรือการประมาณตามกำหนดการ แอปจะไม่สร้างเวลาสดขึ้นมาเองเมื่อไม่มีข้อมูล"
+      },
+      "sources": ["bts-live-arrivals", "bts-published-timetable", "otp-namtang-gtfs"]
+    },
+    {
+      "id": "journey-time-estimate",
+      "category": "planning",
+      "question": {
+        "en": "How are journey times calculated?",
+        "th": "เวลาเดินทางคำนวณอย่างไร"
+      },
+      "answer": {
+        "en": "Journey times combine scheduled running times from the OTP Namtang GTFS feed with waiting, changing and walking allowances. Yellow and Pink lack usable running times in the feed, so those hops use a distance-and-speed estimate. Only BTS counts are live; planning results use the timetable.",
+        "th": "เวลาเดินทางรวมเวลาวิ่งตามตารางจากข้อมูล GTFS ของ สนข. นามtang กับเวลารอ การเปลี่ยนสาย และการเดิน สายสีเหลืองและสีชมพูไม่มีเวลาวิ่งที่ใช้ได้ในฟีด จึงประมาณจากระยะทางและความเร็ว เฉพาะเวลารถบีทีเอสเท่านั้นที่เป็นข้อมูลสด ผลการวางแผนใช้ตารางเวลา"
+      },
+      "sources": ["otp-namtang-gtfs"]
+    },
+    {
+      "id": "fare-calculation",
+      "category": "fares",
+      "question": {
+        "en": "How is the fare calculated?",
+        "th": "ค่าโดยสารคำนวณอย่างไร"
+      },
+      "answer": {
+        "en": "Each operator's fare is charged separately unless a published transfer rule applies. Where rules require it, the route sheet states the condition, such as using the same contactless EMV card. If the fare table lacks a pair, the fare is shown as unavailable rather than guessed.",
+        "th": "ค่าโดยสารของแต่ละผู้ให้บริการคิดแยกกัน เว้นแต่มีกฎการเชื่อมต่อที่เผยแพร่ไว้ ซึ่งหน้ารายละเอียดเส้นทางจะระบุเงื่อนไข เช่น ต้องใช้บัตร EMV ใบเดียวกัน หากตารางค่าโดยสารไม่มีคู่นั้น แอปจะแสดงว่าไม่มีข้อมูลแทนการเดา"
+      },
+      "sources": ["otp-namtang-gtfs", "srtet-red-fares", "mrt-blue-fare-table", "mrta-fare-policy", "ebm-emv-terms", "nbm-emv-terms"]
+    },
+    {
+      "id": "exits-facilities-data",
+      "category": "stations",
+      "question": {
+        "en": "Why do some stations have no exits or facilities listed?",
+        "th": "ทำไมบางสถานีไม่มีข้อมูลทางออกหรือสิ่งอำนวยความสะดวก"
+      },
+      "answer": {
+        "en": "Exits and nearby landmarks are shown only where they have been mapped in OpenStreetMap or recorded in the verified overlay. A missing exit does not mean the station has no exit. Facilities and step-free access information are not yet available in this app.",
+        "th": "ทางออกและสถานที่สำคัญใกล้เคียงจะแสดงเฉพาะที่มีใน OpenStreetMap หรือบันทึกไว้ในชุดข้อมูลที่ตรวจสอบแล้ว การไม่มีข้อมูลทางออกไม่ได้หมายความว่าสถานีไม่มีทางออก ข้อมูลสิ่งอำนวยความสะดวกและการเข้าถึงแบบไม่มีขั้นบันไดยังไม่มีในแอปนี้"
+      },
+      "sources": ["osm-overpass"]
+    },
+    {
+      "id": "offline-behaviour",
+      "category": "offline",
+      "question": {
+        "en": "Does Bangkok Transit work without internet?",
+        "th": "Bangkok Transit ใช้งานแบบออฟไลน์ได้หรือไม่"
+      },
+      "answer": {
+        "en": "After one online visit, the app shell, station and place search, routing, fares and saved journeys work offline. Screens you open are cached on the device. BTS live times need a connection; when offline they are labelled offline or last known, and timetables are used where available.",
+        "th": "หลังเข้าใช้งานออนไลน์หนึ่งครั้ง โครงแอป การค้นหาสถานีและสถานที่ การวางเส้นทาง ค่าโดยสาร และรายการที่บันทึกจะใช้งานออฟไลน์ได้ หน้าที่คุณเปิดจะถูกแคชไว้ในอุปกรณ์ เวลารถ BTS ต้องใช้อินเทอร์เน็ต เมื่อออฟไลน์จะแสดงว่าออฟไลน์หรือข้อมูลล่าสุด และใช้ตารางเวลาเมื่อมี"
+      },
+      "sources": []
+    },
+    {
+      "id": "data-sources",
+      "category": "data",
+      "question": {
+        "en": "Where does the information come from?",
+        "th": "ข้อมูลในแอปมาจากไหน"
+      },
+      "answer": {
+        "en": "Route geometry, stations and scheduling data draw on OpenStreetMap and the OTP Namtang GTFS feed (CC BY 4.0), with operator-published fare tables and timetables where available. BTS live and timetable readings come through one shared server-side poller. Missing or unverified facts are not presented as confirmed.",
+        "th": "รูปเส้นทาง สถานี และข้อมูลตารางเวลาใช้ข้อมูลจาก OpenStreetMap และไฟล์ GTFS ของ สนข. นามtang (CC BY 4.0) ร่วมกับตารางค่าโดยสารและตารางเวลาที่ผู้ให้บริการเผยแพร่เมื่อมี ข้อมูลสดและตารางเวลาของบีทีเอสดึงผ่านตัวดึงข้อมูลส่วนกลางตัวเดียว ข้อมูลที่ขาดหรือยังไม่ตรวจสอบจะไม่แสดงว่ายืนยันแล้ว"
+      },
+      "sources": ["otp-namtang-gtfs", "osm-overpass", "bts-live-arrivals", "bts-published-timetable"]
+    }
+  ]
+}

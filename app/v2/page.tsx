@@ -1,8 +1,7 @@
 import { V2App } from "@/components/v2/V2App";
 
-// The V2 consumer shell. Everything it needs (stations, graph, bundled places,
-// fare tables) is local data, so the route works with no API routes and no
-// per-user server work. See app/v2/v2.css for the Transit Ink design system.
-export default function V2Page() {
+// Working alias for the V2 app at /. It renders the same client shell so
+// shared query/hash links keep working; app/v2/layout.tsx keeps it noindex.
+export default function V2AliasPage() {
   return <V2App />;
 }

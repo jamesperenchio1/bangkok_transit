@@ -136,7 +136,7 @@ const probe = (page: Page) => page.evaluate(() => (window as unknown as ProbeWin
 
 /** Route sheet open, alerts on, options expanded - the state a rider is in before "Test sound". */
 async function alertOptions(page: Page) {
-  await page.goto("/?from=N8&to=CEN");
+  await page.goto("/classic?from=N8&to=CEN");
   await press(page.getByRole("button", { name: "View route" }));
   const sheet = page.getByRole("dialog", { name: /Route from/ });
   await press(sheet.getByRole("switch", { name: /Alert me near my stop/ }));

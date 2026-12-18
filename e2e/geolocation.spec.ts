@@ -41,7 +41,7 @@ test("the position dot follows every fix", async ({ page }) => {
     geo.clearWatch = () => window.clearInterval(timer);
   }, FIXES);
 
-  await page.goto("/");
+  await page.goto("/classic");
   await mapReady(page);
 
   // Location is requested only when the rider asks, never on page load.

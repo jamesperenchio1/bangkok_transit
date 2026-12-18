@@ -16,12 +16,6 @@ import { useBackLayer } from "@/lib/use-back-layer";
 export interface StationSearchProps {
   onSelectStation: (station: Station) => void;
   onSelectPlace: (place: Place) => void;
-  /**
-   * Bumped by the page when something else takes over the screen (a station
-   * tapped on the map in /v2). The palette closes itself, since it owns its
-   * own open state.
-   */
-  closeSignal?: number;
 }
 
 /** One keyboard-navigable list: stations first, then places found online. */
@@ -251,7 +245,7 @@ function readStoredRecentItems(): Item[] {
   return items;
 }
 
-export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: StationSearchProps) {
+export function StationSearch({ onSelectStation, onSelectPlace }: StationSearchProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -392,18 +386,6 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
 
   // Hardware/gesture back closes the palette before it leaves the page.
   useBackLayer(open, () => close());
-
-  // Something else on the page took over (a station tapped on the map in /v2):
-  // the palette gets out of the way, but a first render with a signal already
-  // set must not close a palette the rider just opened.
-  const seenSignal = useRef(closeSignal);
-  useEffect(() => {
-    if (closeSignal === seenSignal.current) return;
-    seenSignal.current = closeSignal;
-    setOpen(false);
-    setQuery("");
-    setActive(0);
-  }, [closeSignal]);
 
   // ARIA combobox keyboard model: arrows move the highlighted result without
   // leaving the input, Enter picks it, Escape closes and returns focus.

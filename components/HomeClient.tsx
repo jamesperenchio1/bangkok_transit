@@ -46,11 +46,6 @@ const GoogleTransitMap = dynamic(
   { ssr: false },
 );
 
-// Only /v2 renders it, so the classic page never downloads the sheet's code.
-const StationSheet = dynamic(() => import("@/components/v2/StationSheet").then((m) => m.StationSheet), {
-  ssr: false,
-});
-
 /**
  * One button that shows the language you'd switch *to*. Two 44px segments
  * took a third of a phone's header width; this keeps the 44px target at a
@@ -101,27 +96,15 @@ function OfflineBanner() {
 export function HomeClient({
   children,
   networkSvg,
-  variant = "classic",
 }: {
   children?: React.ReactNode;
   /** Build-time SVG of the network, painted before the map's JS arrives. */
   networkSvg?: string;
-  /**
-   * "classic" is the shipped app (station cards on the map). "v2" is the
-   * native-feeling preview: a station tap opens its own sheet instead of the
-   * map card, and everything else is unchanged.
-   */
-  variant?: "classic" | "v2";
 }) {
-  const v2 = variant === "v2";
   const [start, setStart] = useState<Station | null>(null);
   const [destination, setDestination] = useState<Station | null>(null);
   const [recentTrips, setRecentTrips] = useState<{ from: string; to: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // /v2's station sheet, and the browser-back layer that closes it.
-  const [stationSheet, setStationSheet] = useState<Station | null>(null);
-  // Bumped to make the search palette close itself: it owns its open state.
-  const [closeSearch, setCloseSearch] = useState(0);
   const [focusStation, setFocusStation] = useState<Station | null>(null);
   const [focusPlace, setFocusPlace] = useState<Place | null>(null);
   // The place a route ends (or starts) at. Kept beside the station so the last
@@ -145,10 +128,6 @@ export function HomeClient({
   // PWA shortcut / shared link asked for "route from where I am"; resolved
   // once geolocation settles, never from a guessed position.
   const [nearRequested, setNearRequested] = useState(false);
-
-  // /v2's station sheet pushes and releases its own back-layer entry (see
-  // components/v2/StationSheet.tsx) - registering one here as well would make
-  // a single back press walk two history entries.
 
   // Recent trips (localStorage)
   useEffect(() => {
@@ -431,17 +410,6 @@ export function HomeClient({
     setSheetOpen(false);
   };
 
-  // /v2: a station tap opens the native sheet instead of a map card, and takes
-  // over the screen from the search palette (which owns its own open state).
-  // The sheet stays open after Start/Destination is set, so the rider sees
-  // their choice land on it. The route sheet is left alone on purpose: closing
-  // it here would race its history entry against the sheet's new one, and the
-  // station sheet is simply drawn above it.
-  const handleStationOpen = (station: Station) => {
-    setCloseSearch((n) => n + 1);
-    setStationSheet(station);
-  };
-
   const clearRoute = () => {
     setStart(null);
     setDestination(null);
@@ -539,7 +507,6 @@ export function HomeClient({
             <StationSearch
               onSelectStation={handleSearchSelect}
               onSelectPlace={handlePlaceSelect}
-              closeSignal={closeSearch}
             />
             <SettingsMenu />
           </div>
@@ -563,7 +530,7 @@ export function HomeClient({
               onClick={swapRoute}
               aria-label={t.swap}
               title={t.swap}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
             >
               <ArrowLeftRight size={16} aria-hidden="true" />
             </button>
@@ -571,7 +538,7 @@ export function HomeClient({
               onClick={clearRoute}
               aria-label={t.clear}
               title={t.clear}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -647,7 +614,6 @@ export function HomeClient({
         {!settingsReady ? null : useGoogle ? (
           <GoogleTransitMap
             onSelectStation={handleSelectStation}
-            onStationOpen={v2 ? handleStationOpen : undefined}
             onSetStart={handleSetStart}
             onSetDestination={handleSetDestination}
             startCode={startCode}
@@ -667,7 +633,6 @@ export function HomeClient({
         ) : (
           <TransitMap
             onSelectStation={handleSelectStation}
-            onStationOpen={v2 ? handleStationOpen : undefined}
             onSetStart={handleSetStart}
             onSetDestination={handleSetDestination}
             startCode={startCode}
@@ -731,16 +696,6 @@ export function HomeClient({
           useSettingsStore.getState().update({ unusedLines: unusedLines.filter((l) => !lines.includes(l)) })
         }
       />
-      {v2 && (
-        <StationSheet
-          station={stationSheet}
-          onClose={() => setStationSheet(null)}
-          startCode={startCode}
-          destinationCode={destinationCode}
-          onSetStart={handleSetStart}
-          onSetDestination={handleSetDestination}
-        />
-      )}
       {children}
     </div>
   );

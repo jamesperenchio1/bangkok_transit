@@ -31,7 +31,7 @@ test.describe("place search", () => {
 
   test("finds a mall, shows its nearest station, and routes to it", async ({ page }) => {
     await servePlaces(page, [paragon]);
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("paragon");
@@ -52,7 +52,7 @@ test.describe("place search", () => {
     // Starting at National Stadium (W1): Chit Lom is the nearest station to
     // Central World (490 m), but Siam is two stops away and the walk is only
     // 31 m longer. Comparing "ride + walk" must pick Siam anyway.
-    await page.goto("/?from=W1");
+    await page.goto("/classic?from=W1");
     await mapReady(page);
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("central");
@@ -81,7 +81,7 @@ test.describe("place search", () => {
       calls++;
       return route.fulfill({ json: { places: [] } });
     });
-    await page.goto("/");
+    await page.goto("/classic");
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: /^Place search/ }).click();
     await page.getByRole("switch", { name: "Search places online" }).click();
@@ -96,7 +96,7 @@ test.describe("place search", () => {
 
   test("a failing service says so and leaves station search working", async ({ page, problems }) => {
     await page.route("https://places.googleapis.com/**", (route) => route.abort());
-    await page.goto("/");
+    await page.goto("/classic");
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("siam");
     await expect(page.getByRole("option", { name: /Siam/ }).first()).toBeVisible();
@@ -115,7 +115,7 @@ test.describe("place search", () => {
       primaryTypeDisplayName: { text: "Shopping mall" },
     };
     await servePlaces(page, [googleOnly]);
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("zzgoogle");

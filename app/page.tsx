@@ -1,17 +1,21 @@
-import { HomeClient } from "@/components/HomeClient";
-import { SeoContent } from "@/components/SeoContent";
-import { renderNetworkSvg } from "@/lib/network-svg";
+import type { Metadata } from "next";
+import { V2App } from "@/components/v2/V2App";
+import { SITE_DESCRIPTION, SITE_TAGLINE, SITE_URL } from "@/lib/seo";
+import "./v2.css";
 
-// A server component on purpose: the interactive map lives in <HomeClient>,
-// while the crawlable text is rendered here, at build time, and passed in.
+// The default rider-facing app is now the V2 journey-first shell. Everything
+// it needs (stations, graph, bundled places, fare tables) is local data, so
+// the route works with no API routes and no per-user server work. The classic
+// map remains reachable at /classic; /v2 is a noindex alias.
+export const metadata: Metadata = {
+  title: { absolute: SITE_TAGLINE },
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: `${SITE_URL}/`,
+    types: { "text/markdown": `${SITE_URL}/md/index.md` },
+  },
+};
+
 export default function Home() {
-  // Inline SVG of the network, built from the same geometry the map uses.
-  // It ships in the HTML so the lines are visible before any map JS runs.
-  const networkSvg = renderNetworkSvg();
-
-  return (
-    <HomeClient networkSvg={networkSvg}>
-      <SeoContent />
-    </HomeClient>
-  );
+  return <V2App />;
 }

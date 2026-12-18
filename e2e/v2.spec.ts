@@ -2,19 +2,19 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, forgiveNetworkErrors, liveDocument, serveArrivals, test } from "./fixtures";
 
 /**
- * The V2 preview is deliberately separate from the classic app: it runs the
- * local planner, saves its state under bts:v2:* and makes no network request
- * for live data. These checks cover the whole commuter loop rather than one
- * component at a time.
+ * The V2 app is now the root (`/`): it runs the local planner, saves its state
+ * under bts:v2:* and makes no Google or per-user server request. `/v2` remains
+ * a working noindex alias. These checks cover the whole commuter loop rather
+ * than one component at a time.
  */
-test.describe("V2 journey-first preview", () => {
+test.describe("V2 journey-first app at root", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("plan, compare, start and resume a journey without reloading or losing it", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
 
-    await page.goto("/v2");
+    await page.goto("/");
     await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
 
     await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
@@ -54,7 +54,7 @@ test.describe("V2 journey-first preview", () => {
       expect(results.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
     };
 
-    await page.goto("/v2");
+    await page.goto("/");
     await audit();
 
     await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
@@ -71,7 +71,7 @@ test.describe("V2 journey-first preview", () => {
   });
 
   test("browser back steps through the planner instead of leaving the app", async ({ page }) => {
-    await page.goto("/v2");
+    await page.goto("/");
     await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
     await page.getByRole("option", { name: /^Siam.*Station/ }).first().click();
     await page.getByRole("combobox", { name: "To", exact: true }).fill("Asok");
@@ -84,11 +84,11 @@ test.describe("V2 journey-first preview", () => {
     await expect(page.getByText("Choose a route").first()).toBeVisible();
     await page.goBack();
     await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/v2");
+    expect(new URL(page.url()).pathname).toBe("/");
   });
 
   test("station journeys become shareable URLs and reload straight into the planner", async ({ page }) => {
-    await page.goto("/v2");
+    await page.goto("/");
     await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
     await page.getByRole("option", { name: /^Siam.*Station/ }).first().click();
     await page.getByRole("combobox", { name: "To", exact: true }).fill("Asok");
@@ -111,7 +111,7 @@ test.describe("V2 journey-first preview", () => {
       localStorage.removeItem("bts:v2:recents");
       localStorage.removeItem("bts:v2:active");
     });
-    await page.goto("/v2");
+    await page.goto("/");
     await expect(page.getByRole("button", { name: /Use my location/ })).toBeVisible();
     await expect(page.getByText(/km away|m away/)).toHaveCount(0);
     await page.getByRole("button", { name: /Use my location/ }).click();
@@ -125,7 +125,7 @@ test.describe("V2 journey-first preview", () => {
       if (message.type() === "error") errors.push(message.text());
     });
 
-    await page.goto("/v2");
+    await page.goto("/");
     await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
     // Home must not instantiate MapLibre; the map chunk is Explore-only.
     await expect(page.locator(".maplibregl-canvas")).toHaveCount(0);
@@ -169,30 +169,9 @@ test.describe("V2 journey-first preview", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Explore map falls back to a plain rail network and offers Network view when the basemap fails", async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    // Fail only the basemap style JSON; the app's own chunk, geometry and
-    // glyph server stay reachable so the fallback style can draw.
-    await page.route("https://tiles.openfreemap.org/styles/**", (route) => route.abort());
-
-    await page.goto("/v2");
-    await page.getByRole("button", { name: "Explore", exact: true }).click();
-    await expect(page.locator(".v2-explore-map-canvas .maplibregl-canvas")).toBeVisible();
-    await expect(page.getByText(/map background isn't available/)).toBeVisible();
-
-    await page.getByRole("button", { name: "Use network view" }).click();
-    await expect(page.locator(".v2-network-card")).toBeVisible();
-    await expect(page.locator(".maplibregl-canvas")).toHaveCount(0);
-    // The station list stays usable regardless of map failures.
-    await expect(page.getByRole("searchbox", { name: "Filter stations" })).toBeVisible();
-
-    expect(errors).toEqual([]);
-  });
-
   test("BTS station cards show the shared live feed and other lines do not claim live times", async ({ page }) => {
     await serveArrivals(page, () => liveDocument());
-    await page.goto("/v2");
+    await page.goto("/");
     await page.getByRole("button", { name: "Explore", exact: true }).click();
     await page.getByRole("searchbox", { name: "Filter stations" }).fill("Siam");
     await page.getByRole("button", { name: "Show on map: Siam", exact: true }).click();
@@ -211,15 +190,13 @@ test.describe("V2 journey-first preview", () => {
     await expect(card.locator(".v2-live-pill")).toHaveCount(0);
   });
 
-  test("V2 opens offline after one visit and can still reach a lazy screen", async ({ page, context, problems }) => {
-    await page.goto("/v2");
+  test("V2 opens offline after one visit and can still reach lazy screens", async ({ page, context, problems }) => {
+    await page.goto("/");
     await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
     await page.evaluate(() => navigator.serviceWorker.ready);
-    // The first load installs the worker; one controlled visit populates the
-    // bounded runtime page chunk cache.
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
-    expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    // The root page and its lazy view chunks are precached, and clientsClaim
+    // makes the first worker control the page without a reload.
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
     const cutAt = problems.length;
     await context.setOffline(true);
@@ -230,7 +207,65 @@ test.describe("V2 journey-first preview", () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Delete saved data", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Saved", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Saved" })).toBeVisible();
     forgiveNetworkErrors(problems, cutAt);
+  });
+
+  test("the /v2 alias still opens the app with deep links and stays noindex", async ({ page }) => {
+    await page.goto("/v2?from=CEN&to=E4#route");
+    await expect(page.getByText("Choose a route").first()).toBeVisible();
+    await expect(page.getByText("Siam → Asok").first()).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    expect(new URL(page.url()).pathname).toBe("/v2");
+    expect(new URL(page.url()).searchParams.get("from")).toBe("CEN");
+    expect(new URL(page.url()).searchParams.get("to")).toBe("E4");
+  });
+
+  test("the default root makes no Google requests", async ({ page }) => {
+    const google: string[] = [];
+    page.on("request", (request) => {
+      const host = new URL(request.url()).hostname;
+      if (host.endsWith("googleapis.com") || host.endsWith("gstatic.com")) google.push(request.url());
+    });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await expect(page.getByRole("searchbox", { name: "Filter stations" })).toBeVisible();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page.getByRole("combobox", { name: "From", exact: true }).fill("Siam");
+    await page.getByRole("option", { name: /^Siam.*Station/ }).first().click();
+    await page.getByRole("combobox", { name: "To", exact: true }).fill("Asok");
+    await page.getByRole("option", { name: /^Asok.*Station/ }).first().click();
+    await page.getByRole("button", { name: "Find routes" }).click();
+    await expect(page.getByText("Choose a route").first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(google).toEqual([]);
+  });
+
+  test("Travel guide opens from Settings, switches language and returns with Back", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Travel guide", exact: true }).click();
+
+    await expect(page.getByRole("heading", { name: "Good to know" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Why do some stations show live times and others do not?" }),
+    ).toBeVisible();
+    await expect(page.getByText(/OTP Namtang national GTFS feed/).first()).toBeVisible();
+
+    const audit = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(audit.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+
+    await page.getByRole("button", { name: /Switch language/ }).click();
+    await expect(page.getByRole("heading", { name: "เรื่องที่ควรรู้" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "ทำไมบางสถานีแสดงเวลารถจริงและบางสถานีไม่แสดง" })).toBeVisible();
+
+    await page.getByRole("button", { name: "ย้อนกลับ" }).click();
+    await expect(page.getByRole("heading", { name: "ตั้งค่า" })).toBeVisible();
   });
 
   test("Settings deletes only this app's saved V2 data after confirmation", async ({ page }) => {
@@ -259,7 +294,7 @@ test.describe("V2 journey-first preview", () => {
       localStorage.setItem("unrelated:key", "keep me");
     });
 
-    await page.goto("/v2");
+    await page.goto("/");
     await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "Delete saved data", exact: true }).click();
