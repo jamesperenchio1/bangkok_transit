@@ -61,6 +61,11 @@ await waitFor(
   "the cron trigger",
 );
 
+// Overnight (QUIET_* in src/schedule.ts) the poller sleeps and publishes
+// nothing, so booting and taking the cron is all there is to check.
+const bangkok = (new Date().getUTCHours() * 60 + new Date().getUTCMinutes() + 7 * 60) % (24 * 60);
+if (bangkok >= 1 * 60 + 15 && bangkok < 4 * 60 + 45) finish(0, "✓ Worker booted and took the cron (quiet hours, nothing published)");
+
 const doc = await waitFor(
   () => {
     try {
