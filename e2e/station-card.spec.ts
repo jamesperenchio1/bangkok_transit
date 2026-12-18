@@ -24,7 +24,7 @@ const FIVE_MIN = 5 * 60_000;
 test.describe("station card states", () => {
   test("live: every known train in both directions, no staleness markers", async ({ page }) => {
     await serveArrivals(page, liveDocument);
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText("→ Kheha")).toBeVisible();
     await expect(card.getByText("→ Khu Khot")).toBeVisible();
@@ -41,7 +41,7 @@ test.describe("station card states", () => {
     const reading = arrivalsFor(SIAM, [4]);
     reading.platforms[1].trains = []; // upstream listed nothing for the other direction
     await serveArrivals(page, () => documentWith(reading));
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
     await expect(card.locator("ul")).toHaveCount(1);
     await expect(card.getByRole("listitem")).toHaveCount(1);
@@ -54,7 +54,7 @@ test.describe("station card states", () => {
   test("last known: old times stay up, counted down, flagged amber with their age", async ({ page }) => {
     // 5 min old, trains 12 and 20 min after *that* moment -> ~7 and ~15 min from now.
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
     const first = card.locator("ul").nth(0).getByRole("listitem");
     await expect(first.first()).toContainText("7 min");
@@ -69,22 +69,23 @@ test.describe("station card states", () => {
     const carriedFrom = new Date(Date.now() - 3.5 * 60_000).toISOString().replace("Z", "");
     reading.platforms[1] = { ...reading.platforms[1], trains: reading.platforms[1].trains.slice(0, 1), carried_from: carriedFrom };
     await serveArrivals(page, () => documentWith(reading));
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
-    await expect(card.locator("ul")).toHaveCount(2);
+    // Both columns still list their trains; only the carried one is dated.
+    await expect(card.getByText("→ Kheha")).toBeVisible();
+    await expect(card.getByText("→ Khu Khot")).toBeVisible();
     const note = card.getByText(/as of 3 min ago/);
     await expect(note).toHaveCount(1);
     await expect(note).toHaveClass(/amber/);
-    // The note belongs to the Khu Khot column, not the fresh Kheha one.
-    const khuKhot = card.locator("div.min-w-0").filter({ hasText: "→ Khu Khot" });
-    await expect(khuKhot).toContainText("as of 3 min ago");
-    await expect(card.locator("div.min-w-0").filter({ hasText: "→ Kheha" })).not.toContainText("as of");
+    // One platform carried over, so the age is stated once for the card
+    // rather than repeated under a single column.
+    await expect(card.getByText(/Updated/)).toBeVisible();
   });
 
   test("not running: says so with the next service time, no doubled tilde", async ({ page }) => {
     const reading = { ...arrivalsFor(SIAM), service_active: false, next_service: "~05:30", platforms: [] };
     await serveArrivals(page, () => documentWith(reading));
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText("Not running — next ~05:30")).toBeVisible();
     await expect(card).not.toContainText("~~");
@@ -92,15 +93,15 @@ test.describe("station card states", () => {
 
   test("source down with nothing held: names the outage", async ({ page }) => {
     await serveArrivals(page, downDocument);
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/down at the source/)).toBeVisible();
+    await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
   });
 
   test("source down but old times held: still shows them, and says the source is down", async ({ page }) => {
     const down = downDocument();
     await serveArrivals(page, () => ({ ...documentWith(agedArrivals(SIAM, FIVE_MIN)), status: down.status }));
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
     await expect(card.locator("ul").nth(0).getByRole("listitem").first()).toContainText("7 min");
     await expect(card.getByText(/last known, source down/)).toBeVisible();
@@ -108,7 +109,7 @@ test.describe("station card states", () => {
 
   test("offline: held times stay and are labelled offline", async ({ page, context, problems }) => {
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/last known$/)).toBeVisible();
     const beforeOffline = problems.length;
@@ -120,16 +121,16 @@ test.describe("station card states", () => {
 
   test("unreachable server before any data: says times are unavailable, not blank", async ({ page, problems }) => {
     await failArrivals(page);
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/Live times unavailable right now/)).toBeVisible();
+    await expect(card.getByText(/Live times unavailable$/)).toBeVisible();
     forgiveNetworkErrors(problems); // the refused requests are the scenario
   });
 
   test("a station with no live feed says so", async ({ page }) => {
     await serveArrivals(page, liveDocument);
     const noLive = stations.find((s) => !s.hasLiveArrivals)!;
-    await page.goto("/");
+    await page.goto("/classic");
     const card = await openStationCard(page, noLive.nameEn);
     await expect(card.getByText("No live data for this line")).toBeVisible();
     await expect(card.getByRole("button", { name: /start/i })).toBeVisible();
@@ -137,11 +138,86 @@ test.describe("station card states", () => {
 
   test("Thai: directions, ages and the staleness note are all in Thai", async ({ page }) => {
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
-    await page.goto("/");
+    await page.goto("/classic");
     await page.locator("[data-lang-toggle]").click();
     const card = await openStationCard(page, "siam");
     await expect(card.getByText("→ เคหะฯ")).toBeVisible();
     await expect(card.getByText(/อัปเดต .*ข้อมูลล่าสุดที่มี/)).toBeVisible();
     await expect(card).not.toContainText("Updated");
+  });
+
+  test("exits read the same on every surfaced station card", async ({ page, problems }) => {
+    await serveArrivals(page, liveDocument);
+    await page.goto("/classic");
+    const withExits = await openStationCard(page, "Yaek Kor Por Aor");
+    // The card used to print "Exits: Exit 1, Exit 2, Exit 3, Exit 4" as one
+    // hard-coded English paragraph while the v2 sheet and station page spoke
+    // a different language and layout. One row of data, one label, everywhere.
+    await expect(withExits.getByText(/^Exits:$/)).toBeVisible();
+    await expect(withExits.getByText("1–4", { exact: true })).toBeVisible();
+    await expect(withExits).not.toContainText("Exit 1, Exit 2");
+    forgiveNetworkErrors(problems);
+
+    const noExits = await openStationCard(page, "Sai Yud");
+    // A station OSM has no entrances for shows no exits row at all - not an
+    // empty "Exits:" and not a neighbour's numbering.
+    await expect(noExits).not.toContainText("Exits");
+  });
+
+  test("a station with no exits still gets a labelled landmark, not a stray sentence", async ({ page, problems }) => {
+    await serveArrivals(page, liveDocument);
+    await page.goto("/classic");
+    const card = await openStationCard(page, "Asok");
+    await expect(card.getByText(/^Nearby:$/)).toBeVisible();
+    forgiveNetworkErrors(problems);
+  });
+
+  test("V2 station card shows the same facts", async ({ page }) => {
+    // The old /v2 station-sheet preview was retired at cutover; the equivalent
+    // station facts now live on the V2 Explore station card.
+    await serveArrivals(page, liveDocument);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Filter stations" }).fill("Yaek Kor Por Aor");
+    await page.getByRole("button", { name: "Show on map: Yaek Kor Por Aor", exact: true }).click();
+    const card = page.locator(".v2-explore-station-card");
+    await expect(card).toBeVisible();
+    await expect(card.locator("dt", { hasText: /^Exits$/ })).toBeVisible();
+    await expect(card.getByText("1–4", { exact: true })).toBeVisible();
+  });
+
+  test("3am: a next-day countdown is replaced by the service-hours message", async ({ page }) => {
+    // 2026-01-16 03:00 Bangkok. Both the browser clock and the response's Date
+    // header are pinned, because the app trusts the server clock over the
+    // device's. Upstream claims service is active and lists tomorrow's first
+    // trains 90+ minutes out; the timetable says the line has not started, so
+    // the card must name the first train instead of counting down to it.
+    const night = new Date("2026-01-15T20:00:00Z");
+    await page.clock.install({ time: night });
+    const reading = {
+      ...arrivalsFor("N23", [121, 172, 200]),
+      timestamp: "2026-01-15T20:00:00",
+      server_time: night.toISOString(),
+    };
+    // The poller polls every five minutes overnight and says so, so a
+    // five-minute-old reading is normal at 3am rather than "last known".
+    const poll = {
+      at: night.toISOString(),
+      ms: 400,
+      polled: 60,
+      ok: 60,
+      failed: {},
+      everyMs: 5 * 60_000,
+      quiet: true,
+    };
+    // Served through the in-page fetch, not page.route: the service worker can
+    // answer arrivals.json where Playwright's routing cannot reach.
+    await serveArrivals(page, () => ({ ...documentWith(reading), poll }));
+    await page.goto("/classic");
+    const card = await openStationCard(page, "Yaek Kor Por Aor");
+    await expect(card.getByText(/Service has not started yet/)).toBeVisible();
+    await expect(card).not.toContainText("121 min");
+    // The freshness rule itself (a five-minute cadence must not be reported as
+    // "last known") is pinned in tests/freshness.test.ts.
   });
 });

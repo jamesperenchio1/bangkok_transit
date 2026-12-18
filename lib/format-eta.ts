@@ -7,6 +7,17 @@ export function minutesLabel(minutes: number | null | undefined, t: Strings): st
   return t.min(minutes);
 }
 
+/**
+ * Upstream joins both languages in one string ("เคหะฯ  | Kheha"); keep the
+ * half matching the UI language. Shared by the card, the station page and the
+ * route sheet so a direction is never spelled two ways.
+ */
+export function directionLabel(direction: string, lang: Lang): string {
+  const parts = direction.split("|");
+  if (parts.length < 2) return direction.trim();
+  return (lang === "th" ? parts[0] : parts[parts.length - 1]).trim();
+}
+
 const bangkokClocks: Record<Lang, Intl.DateTimeFormat> = {
   en: new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Bangkok" }),
   th: new Intl.DateTimeFormat("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }),
@@ -31,6 +42,25 @@ function forcedClock(lang: Lang, hour12: boolean): Intl.DateTimeFormat {
 }
 
 /**
+ * Format an hour/minute clock from the formatter's parts instead of its
+ * locale pattern: newer ICU/Node builds append a Thai day-period suffix
+ * ("17:05 น.") that the rest of the UI and tests do not expect, while the
+ * numeric hour/minute and optional AM/PM are stable across engines.
+ */
+function formatClock(format: Intl.DateTimeFormat, date: Date): string {
+  let hour = "";
+  let minute = "";
+  let dayPeriod = "";
+  for (const part of format.formatToParts(date)) {
+    if (part.type === "hour") hour = part.value;
+    else if (part.type === "minute") minute = part.value;
+    else if (part.type === "dayPeriod") dayPeriod = part.value;
+  }
+  if (!hour || !minute) return format.format(date);
+  return dayPeriod ? `${hour}:${minute} ${dayPeriod}` : `${hour}:${minute}`;
+}
+
+/**
  * Wall-clock arrival time in Bangkok, computed from the payload's own
  * fetch timestamp plus the reported ETA - not from the client's clock,
  * so a cached read still shows the time that data actually implied.
@@ -45,7 +75,19 @@ export function arrivalClockTime(
   if (Number.isNaN(from)) return null;
   const clock = useSettingsStore.getState().settings.clock;
   const format = clock === "auto" ? bangkokClocks[lang] : forcedClock(lang, clock === "12h");
-  return format.format(new Date(from + etaMinutes * 60_000));
+  return formatClock(format, new Date(from + etaMinutes * 60_000));
+}
+
+/**
+ * A stored timestamp as a Bangkok wall clock - "paused since 14:05" needs a
+ * time, not a relative age, or the reader cannot tell today from this morning.
+ */
+export function clockOf(iso: string, lang: Lang): string {
+  const at = parseUtc(iso);
+  if (Number.isNaN(at)) return "?";
+  const clock = useSettingsStore.getState().settings.clock;
+  const format = clock === "auto" ? bangkokClocks[lang] : forcedClock(lang, clock === "12h");
+  return formatClock(format, new Date(at));
 }
 
 /**

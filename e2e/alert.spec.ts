@@ -9,7 +9,7 @@ test.describe("station alert", () => {
   test("rings when the rider reaches their station, and says so for screen readers", async ({ page, context }) => {
     // Start far from the destination: nothing rings.
     await context.setGeolocation({ latitude: 13.8021, longitude: 100.5535 }); // Mo Chit
-    await page.goto("/?from=N8&to=CEN");
+    await page.goto("/classic?from=N8&to=CEN");
     await page.getByRole("button", { name: "View route" }).click();
     const sheet = page.getByRole("dialog", { name: /Route from/ });
     await sheet.getByRole("switch", { name: /Alert me near my stop/ }).click();

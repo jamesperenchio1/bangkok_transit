@@ -7,11 +7,25 @@ import {
   stationsBySlug, linesByKey,
 } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
+import { StationArrivals } from "@/components/StationArrivals";
+import { StationFacts } from "@/components/StationFacts";
 import interchanges from "@/data/interchanges.json";
 import { stationsByCode } from "@/data/stations";
+import { placesNearStation } from "@/lib/places-index";
+import { strings } from "@/lib/i18n-strings";
+import { clockLabel, getService } from "@/lib/service-hours";
 
 export const dynamicParams = false;
 export const generateStaticParams = () => stations.map((s) => ({ slug: stationSlug(s) }));
+
+/**
+ * A plain "450 m" / "1.2 km". The content pages are prerendered in English,
+ * so they cannot use the client distance helper (which follows the rider's
+ * unit setting and language).
+ */
+function metresLabel(meters: number): string {
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+}
 
 export async function generateMetadata({ params }: PageProps<"/stations/[slug]">): Promise<Metadata> {
   const s = stationsBySlug.get((await params).slug);
@@ -32,6 +46,10 @@ export default async function StationPage({ params }: PageProps<"/stations/[slug
     .map((i) => stationsByCode.get(i.a === s.code ? i.b : i.a))
     .filter((x): x is NonNullable<typeof x> => !!x);
   const routes = routePairs.filter((p) => p.from.code === s.code || p.to.code === s.code).slice(0, 12);
+  // Bundled places nearest this station. The data file can be empty (or not
+  // yet generated), in which case the section simply does not render.
+  const nearby = placesNearStation(s.code, 6);
+  const mapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.lat},${s.lon}`)}`;
   return (
     <>
       <JsonLd
@@ -57,13 +75,86 @@ export default async function StationPage({ params }: PageProps<"/stations/[slug
             <Link href={linePath(l)} className="underline underline-offset-2">{l.nameEn}</Link>
           </span>
         ))}{" "}
-        in Bangkok. {s.hasLiveArrivals ? "Live train arrivals are shown on the map." : "Live arrivals are not available for this line."}
+        in Bangkok. {s.hasLiveArrivals ? "Live BTS arrivals are shown below." : "Live arrivals are not available for this line."}{" "}
+        Service hours and nearby places follow.
       </p>
       <p className="mt-3">
         <Link href={mapLink(s)} className="inline-block rounded-lg bg-green-700 px-4 py-2 font-medium text-white hover:bg-green-800">
           Plan a route from {s.nameEn}
         </Link>
       </p>
+
+      {/* Same component as the map card and the v2 sheet, so a station's
+          exits and landmark read the same everywhere and always carry a
+          label (the bare landmark used to look like a stray sentence). */}
+      <StationFacts
+        exits={s.exits}
+        landmark={s.landmark}
+        labels={{ exits: strings.en.exits, landmark: strings.en.landmarkNear }}
+        className="mt-4 text-sm"
+      />
+
+      <h2 className="mt-8 text-xl font-semibold">{strings.en.serviceHours}</h2>
+      <ul className="mt-2 flex flex-col gap-1">
+        {lines.map((l) => {
+          const service = getService(l.key);
+          if (!service) return null;
+          // A peak/late range when they differ, otherwise one typical wait.
+          const frequency =
+            service.peak === service.late
+              ? strings.en.everyMinutes(service.offPeak)
+              : strings.en.everyRange(service.peak, service.late);
+          return (
+            <li key={l.key} className="text-sm">
+              <span
+                aria-hidden="true"
+                className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-baseline"
+                style={{ backgroundColor: l.color }}
+              />
+              <span className="font-medium">{l.nameEn}</span> · {strings.en.firstTrain}{" "}
+              {clockLabel(service.first, "en")} · {strings.en.lastTrain}{" "}
+              {clockLabel(service.last, "en")} · {frequency}.
+            </li>
+          );
+        })}
+      </ul>
+
+      {s.hasLiveArrivals && <StationArrivals station={s} />}
+
+      {nearby.length > 0 && (
+        <>
+          <h2 className="mt-8 text-xl font-semibold">Nearby places</h2>
+          <ul className="mt-2 flex flex-col gap-1">
+            {nearby.map(({ place, meters }) => (
+              <li key={place.id}>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.lat},${place.lon}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {place.name}
+                </a>{" "}
+                <span className="text-sm text-neutral-600 dark:text-neutral-400">
+                  {place.kind ? `${place.kind}, ` : ""}
+                  {metresLabel(meters)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+            Place and exit data ©{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2"
+            >
+              OpenStreetMap contributors
+            </a>
+          </p>
+        </>
+      )}
 
       <h2 className="mt-8 text-xl font-semibold">Neighbouring stations</h2>
       <ul className="mt-2 list-disc pl-5">
@@ -104,7 +195,10 @@ export default async function StationPage({ params }: PageProps<"/stations/[slug
         </>
       )}
       <p className="mt-8 text-sm text-neutral-600 dark:text-neutral-400">
-        Coordinates: {s.lat.toFixed(5)}, {s.lon.toFixed(5)}
+        <span className="font-medium">Location:</span>{" "}
+        <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          View on Google Maps
+        </a>
       </p>
     </>
   );

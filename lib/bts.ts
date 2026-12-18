@@ -1,17 +1,14 @@
 /**
- * Client for the undocumented bts-api.topmile.com live-arrivals API.
+ * Arrival types, validation and freshness rules shared by the poller and the
+ * browser. The upstream call itself lives in ./bts-tta (server-only: it holds
+ * the encryption the official BTS endpoint requires), and only the shared
+ * poller (cloudflare/poller) ever calls it — it publishes one document for
+ * everybody.
  *
- * Has no Access-Control-Allow-Origin header, so it can never be called from
- * the browser directly — all access goes through the one shared poller
- * (cloudflare/poller), which publishes a single document for everybody.
- *
- * Coverage is BTS Sukhumvit + Silom only; other codes (or Gold/Yellow/Pink)
- * return 400/"unavailable". `timestamp` in the payload is UTC despite
- * looking like a naive local time — parse it as UTC or every countdown will
- * be off by 7 hours (Asia/Bangkok).
+ * Coverage is BTS Sukhumvit + Silom only; other lines have no live feed.
+ * `timestamp` is UTC. A naive time (no `Z`) is UTC — parse it that way or
+ * every countdown will be off by 7 hours (Asia/Bangkok).
  */
-export const UPSTREAM = "https://bts-api.topmile.com";
-export const UPSTREAM_TIMEOUT_MS = 8_000;
 
 /**
  * Arrivals younger than this are "live". Older ones are still shown - a
@@ -28,12 +25,35 @@ export const UPSTREAM_TIMEOUT_MS = 8_000;
 export const FRESH_FOR_MS = 90_000;
 
 /**
- * Past this age an entry is dropped everywhere (server snapshot, client
- * store, render). By then every train it listed has left according to its
- * own countdown, and what remains would be stale service status - e.g. last
- * night's "Not running" showing the next morning.
+ * Past this age the countdowns have run out and re-timing them would invent
+ * trains that are not there, so the card stops counting and says the feed
+ * paused at that time instead. Between the cadence and this, old readings
+ * still count down (they are simply marked last-known).
  */
-export const MAX_SHOW_AGE_MS = 30 * 60_000;
+export const PAUSED_AFTER_MS = 60 * 60_000;
+
+/**
+ * How old a reading may be before it is "last known", given the poller's own
+ * cadence. The poller publishes how often any one station is refreshed
+ * (`poll.everyMs`), and that is the only honest threshold: one interval plus
+ * a minute of slack. With no report at all, fall back to FRESH_FOR_MS.
+ */
+export function freshFor(poll?: { everyMs?: number } | null): number {
+  const cadence = poll?.everyMs && poll.everyMs > 0 ? poll.everyMs : 0;
+  // Never past the point where countdowns stop and the card says "paused" -
+  // a window longer than that would call a reading live and paused at once.
+  return Math.min(PAUSED_AFTER_MS, Math.max(FRESH_FOR_MS, cadence + 60_000));
+}
+
+/**
+ * Past this age an entry is dropped everywhere (server snapshot, client
+ * store, render). Long on purpose: a reading from this morning is still the
+ * best thing we know about a station, and "we have nothing" is the one answer
+ * the app must not give while it could give something. Nothing is counted
+ * down past PAUSED_AFTER_MS (those ETAs are simply gone); the card says the
+ * feed paused, and the published timetable answers the rest.
+ */
+export const MAX_SHOW_AGE_MS = 6 * 60 * 60_000;
 
 export interface ArrivalTrain {
   train_no: string;
@@ -82,8 +102,12 @@ export function ageMs(timestampIso: string, now = Date.now()): number {
   return Number.isNaN(dataAt) ? Infinity : now - dataAt;
 }
 
-export function isFresh(timestampIso: string, now = Date.now()): boolean {
-  return ageMs(timestampIso, now) < FRESH_FOR_MS;
+export function isFresh(
+  timestampIso: string,
+  now = Date.now(),
+  poll?: { everyMs?: number } | null,
+): boolean {
+  return ageMs(timestampIso, now) < freshFor(poll);
 }
 
 /** Recent enough to show at all (see MAX_SHOW_AGE_MS), live or not. */
@@ -143,24 +167,3 @@ export function deadlineAfter(ms: number): { signal: AbortSignal; clear: () => v
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
-/**
- * `deadline` lets a caller cut the call short on top of the per-call
- * timeout.
- */
-export async function fetchUpstream(code: string, deadline?: AbortSignal): Promise<Arrivals> {
-  const timeout = deadlineAfter(UPSTREAM_TIMEOUT_MS);
-  const signal = deadline ? AbortSignal.any([timeout.signal, deadline]) : timeout.signal;
-  try {
-    const res = await fetch(`${UPSTREAM}/arrivals/${code}`, { signal, cache: "no-store" });
-    if (!res.ok) {
-      throw new Error(`upstream ${res.status} for ${code}`);
-    }
-    const data = await res.json();
-    if (!isValidArrivals(data)) {
-      throw new Error(`upstream returned malformed arrivals for ${code}`);
-    }
-    return data;
-  } finally {
-    timeout.clear();
-  }
-}

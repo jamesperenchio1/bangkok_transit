@@ -1,10 +1,12 @@
 "use client";
 
-import { shownCode, type Station } from "@/data/stations";
+import Link from "next/link";
+import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
+import { StationFacts } from "@/components/StationFacts";
 import { ReportIssue } from "@/components/ReportIssue";
-import { GooglePlaceMap } from "@/components/GooglePlaceMap";
 import { readableTextColor } from "@/lib/line-colors";
+import { LineChips } from "@/components/LineChips";
 import { stationName, useT } from "@/lib/i18n";
 import { stationLineColor } from "@/lib/map-data";
 import { distanceLabel } from "@/lib/nearest-station";
@@ -55,14 +57,18 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         </span>
         <CardStationName station={station} />
       </div>
-      {station.landmark && (
-        <p className="text-xs text-neutral-600 dark:text-neutral-400">{station.landmark}</p>
-      )}
-      {station.exits && station.exits.length > 0 && (
-        <p className="text-xs text-neutral-600 dark:text-neutral-400">
-          Exits: {station.exits.join(", ")}
-        </p>
-      )}
+      {station.lines.length > 1 ? <LineChips lines={station.lines} lang={lang} /> : null}
+      <StationFacts
+        exits={station.exits}
+        landmark={station.landmark}
+        labels={{ exits: t.exits, landmark: t.landmarkNear }}
+      />
+      <Link
+        href={stationPath(station)}
+        className="self-start text-[11px] font-medium text-green-800 underline underline-offset-2 dark:text-green-400"
+      >
+        {t.stationPage}
+      </Link>
       <StationActions station={station} {...route} />
       <ReportIssue
         trigger="link"
@@ -90,7 +96,6 @@ export function PlaceCard({ place, ...route }: { place: Place } & CardRouteState
           </p>
         )}
       </div>
-      <GooglePlaceMap place={place} />
       <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-700 dark:text-neutral-300">
         {route.startCode ? t.placeStation : t.placeNearest}:
         <span

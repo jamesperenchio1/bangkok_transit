@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ageMs, FRESH_FOR_MS, isFresh, isShowable, MAX_SHOW_AGE_MS } from "./bts";
+import { ageMs, freshFor, isFresh, isShowable, MAX_SHOW_AGE_MS } from "./bts";
+import type { StationSchedule } from "./bts-schedule";
 import { serverNow, useArrivalsStore, type ArrivalsEntry } from "./arrivals-store";
 import { useNow } from "./use-now";
 
@@ -42,6 +43,7 @@ export function useArrivals(code: string | null): UseArrivalsResult {
   const upstreamDown = useArrivalsStore((s) => s.upstream === "down");
   const offline = useArrivalsStore((s) => s.offline);
   const clockOffsetMs = useArrivalsStore((s) => s.clockOffsetMs);
+  const poll = useArrivalsStore((s) => s.poll);
   const tick = useNow();
   // Bumped exactly when the held entry crosses its next threshold (stops
   // being live at FRESH_FOR_MS, then drops at MAX_SHOW_AGE_MS), so the card
@@ -51,16 +53,25 @@ export function useArrivals(code: string | null): UseArrivalsResult {
   useEffect(() => {
     if (!entry) return;
     const age = ageMs(entry.timestamp, serverNow());
-    const next = age < FRESH_FOR_MS ? FRESH_FOR_MS : age < MAX_SHOW_AGE_MS ? MAX_SHOW_AGE_MS : null;
+    const freshForMs = freshFor(poll);
+    const next = age < freshForMs ? freshForMs : age < MAX_SHOW_AGE_MS ? MAX_SHOW_AGE_MS : null;
     if (next === null) return;
     const timer = setTimeout(() => setCrossedAt(Date.now()), next - age + 50);
     return () => clearTimeout(timer);
-  }, [entry, clockOffsetMs, crossedAt]);
+  }, [entry, clockOffsetMs, crossedAt, poll]);
 
   // Measured on the server's clock, not the device's (see serverNow). The
   // tick, a threshold crossing, a new entry, or a new offset re-evaluates it.
   const now = useMemo(() => serverNow(), [tick, crossedAt, entry, clockOffsetMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = entry && isShowable(entry.timestamp, now) ? entry : null;
-  const live = data !== null && isFresh(data.timestamp, now);
+  const live = data !== null && isFresh(data.timestamp, now, poll);
   return { data, live, settled, now, upstreamDown, offline };
+}
+
+/**
+ * The published timetable for a station, from the shared document. Only used
+ * when there is no live train to show - it is a schedule, not a departure.
+ */
+export function useStationSchedule(code: string | null): StationSchedule | null {
+  return useArrivalsStore((s) => (code ? (s.schedule[code] ?? null) : null));
 }

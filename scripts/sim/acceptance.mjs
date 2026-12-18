@@ -62,8 +62,25 @@ function readFindings(dir) {
 rmSync(ARTIFACTS, { recursive: true, force: true });
 const dirA = path.join(ARTIFACTS, "seed-a");
 const dirB = path.join(ARTIFACTS, "seed-b");
-const runA = runSim([`--personas=${PERSONA}`, `--seed=${SEED}`, `--soak=${SOAK}`, `--out=${dirA}`]);
-const runB = runSim([`--personas=${PERSONA}`, `--seed=${SEED}`, `--soak=${SOAK}`, `--out=${dirB}`]);
+// --fail-on=none on purpose: these two runs test whether the *harness* is
+// deterministic, not whether the app is currently finding-free. With the gate
+// on, a single open UI finding (a chip under 44 px, say) turned this suite red
+// every night and hid the properties it exists to check. The finding ids are
+// compared below instead, and `npm run sim` remains the app's own gate.
+const runA = runSim([
+  `--personas=${PERSONA}`,
+  `--seed=${SEED}`,
+  `--soak=${SOAK}`,
+  `--out=${dirA}`,
+  "--fail-on=none",
+]);
+const runB = runSim([
+  `--personas=${PERSONA}`,
+  `--seed=${SEED}`,
+  `--soak=${SOAK}`,
+  `--out=${dirB}`,
+  "--fail-on=none",
+]);
 
 await check("same seed gives identical finding ids", () => {
   assert(runA.code === 0, `the first run exited ${runA.code}, expected 0`);

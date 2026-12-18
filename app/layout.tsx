@@ -1,13 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { preconnect, preload } from "react-dom";
 import "./globals.css";
-import { ARRIVALS_URL } from "@/lib/arrivals-url";
 import { JsonLd } from "@/components/JsonLd";
+import { ServiceWorkerUpdate } from "@/components/ServiceWorkerUpdate";
+import { ThemeColorSync } from "@/components/ThemeColorSync";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL, siteLd } from "@/lib/seo";
-
-// Must match TransitMap's STYLE_URL exactly, or this preload is wasted.
-// (Not imported from there: that module pulls in all of MapLibre.)
-const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -60,24 +56,19 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Lets env(safe-area-inset-*) report the notch / home indicator so the header and bottom controls can clear them.
   viewportFit: "cover",
+  // Android's on-screen keyboard shrinks the layout instead of covering it,
+  // so the search field's results stay visible above the keyboard.
+  interactiveWidget: "resizes-content",
+  // Light brand colour for the first paint; components/ThemeColorSync.tsx
+  // switches it to the dark background once the app knows its theme.
   themeColor: "#76b729",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  // The map can't start until its JS chunk and its style JSON have arrived.
-  // Hinting the style here lets it download while the page is still
-  // hydrating. crossOrigin matches how MapLibre requests it, so the
-  // preloaded response is actually reused. (The line geometry is fetched by
-  // app/page.tsx as soon as it loads - a preload for it went unused, because
-  // the map only asks for it after its own load event, and was downloaded
-  // twice.)
-  preconnect("https://tiles.openfreemap.org", { crossOrigin: "anonymous" });
-  preload(MAP_STYLE_URL, { as: "fetch", crossOrigin: "anonymous" });
-  // Live times too: a different origin (the CDN-cached data host), so its
-  // connection is opened up front. Not preloaded as a resource - the
-  // client fetches it with cache: "no-store", which a preload can't satisfy.
-  preconnect(new URL(ARRIVALS_URL).origin, { crossOrigin: "anonymous" });
-
+  // The map preloads live on app/classic/layout.tsx: the V2 root Home is
+  // journey-first and does not load MapLibre or the basemap style until the
+  // rider opens Explore. Keeping them route-scoped avoids fetching the style
+  // and tile connection on every content page and on the default Home.
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <head>
@@ -93,6 +84,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="h-full flex flex-col overflow-hidden overflow-clip overscroll-none">
         {children}
+        {/* Both return null / no markup until they have something to say, and
+            neither fetches anything at mount, so first paint is unaffected. */}
+        <ServiceWorkerUpdate />
+        <ThemeColorSync />
         <JsonLd data={siteLd()} />
       </body>
     </html>

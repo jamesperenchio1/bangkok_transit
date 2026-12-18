@@ -20,6 +20,7 @@ import { fetchLineGeometry, haversineMeters } from "@/lib/line-geometry";
 import { whenMapPainted } from "@/lib/map-ready";
 import { distanceLabel, nearestStation } from "@/lib/nearest-station";
 import type { FinalWalk } from "@/lib/place-station";
+import { useWalkingRoute } from "@/lib/use-walking-route";
 import type { Place } from "@/lib/google-places";
 import { computeFare } from "@/lib/fares";
 import { useFares } from "@/lib/use-fares";
@@ -27,6 +28,9 @@ import { restoreLang, stationName, useLangStore, useT } from "@/lib/i18n";
 import { restoreSettings, useSettingsStore } from "@/lib/settings-store";
 import { googleMapsKey } from "@/lib/google-maps";
 import { chooseMap } from "@/lib/map-provider";
+import { firstRideLeg, tripTiming } from "@/lib/trip-time";
+import { useArrivals } from "@/lib/use-arrivals";
+import { tapFeedback } from "@/lib/haptics";
 
 // Line geometry starts downloading with hydration. The map chunk itself is
 // requested when its component first renders: MapLibre by default, Google
@@ -121,6 +125,9 @@ export function HomeClient({
   // grey tile; the fallback holds for the rest of the visit.
   const [googleFailed, setGoogleFailed] = useState(false);
   const [startedOffline] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
+  // PWA shortcut / shared link asked for "route from where I am"; resolved
+  // once geolocation settles, never from a guessed position.
+  const [nearRequested, setNearRequested] = useState(false);
 
   // Recent trips (localStorage)
   useEffect(() => {
@@ -142,7 +149,8 @@ export function HomeClient({
     });
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [start?.code, destination?.code]);
-  const { position, settled, error: geoError } = useGeolocation();
+  const [locationRequested, setLocationRequested] = useState(false);
+  const { position, settled, error: geoError } = useGeolocation(locationRequested);
   const { lang, t } = useT();
 
   useEffect(() => {
@@ -205,10 +213,48 @@ export function HomeClient({
     // initializer: the page is prerendered, where there's no URL to read,
     // and the header would then mismatch on hydration.
     /* eslint-disable react-hooks/set-state-in-effect */
+    const sharedLang = params.get("lang");
+    if (sharedLang === "en" || sharedLang === "th") useLangStore.getState().setLang(sharedLang);
     if (from) setStart(from);
-    if (to && to.code !== from?.code) setDestination(to);
+    if (to && to.code !== from?.code) {
+      setDestination(to);
+      // A shared link can end at a place, not a station: restore the last
+      // walk too instead of silently dropping it and rerouting to the station.
+      const name = params.get("toName");
+      const latRaw = params.get("toLat");
+      const lonRaw = params.get("toLon");
+      const lat = latRaw === null ? NaN : Number(latRaw);
+      const lon = lonRaw === null ? NaN : Number(lonRaw);
+      if (name && Number.isFinite(lat) && Number.isFinite(lon)) {
+        setDestinationPlace({ id: "shared", name, detail: "", kind: "place", lat, lon });
+      }
+    }
+    if (params.get("near") === "1") setNearRequested(true);
+    // Web Share Target: a maps link or coordinates shared into the installed
+    // app becomes a route. The station is the nearest one to the pin; the pin
+    // itself is kept as the destination place so the final walk is shown.
+    if (!to) {
+      const shared = `${params.get("title") ?? ""} ${params.get("text") ?? ""} ${params.get("url") ?? ""}`;
+      const match =
+        /@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/.exec(shared) ??
+        /[?&](?:q|query|destination|ll)=(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/.exec(shared);
+      if (match) {
+        const lat = Number(match[1]);
+        const lon = Number(match[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+          const near = nearestStation(lat, lon);
+          setDestination(near.station);
+          const name = (params.get("title") || params.get("text") || t.sharedPlace).trim().slice(0, 80);
+          setDestinationPlace({ id: "shared", name, detail: "", kind: "place", lat, lon });
+        }
+      }
+    }
     setUrlRead(true);
     /* eslint-enable react-hooks/set-state-in-effect */
+    // Mount-only: deep links are read once, before the URL mirror starts.
+    // `t.sharedPlace` is only the fallback name; the language itself is set
+    // from the same URL above, so re-running on a language switch is wrong.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!urlRead) return;
@@ -217,17 +263,43 @@ export function HomeClient({
     else params.delete("from");
     if (destination) params.set("to", destination.code);
     else params.delete("to");
+    // `toName`/`toLat`/`toLon` belong to the current destination place; a
+    // plain station selection must clear them or a reload would resurrect it.
+    if (destinationPlace) {
+      params.set("toName", destinationPlace.name);
+      params.set("toLat", String(destinationPlace.lat));
+      params.set("toLon", String(destinationPlace.lon));
+    } else {
+      params.delete("toName");
+      params.delete("toLat");
+      params.delete("toLon");
+    }
+    params.delete("near");
     const query = params.toString();
-    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
-  }, [urlRead, start, destination]);
+    // `history.state` carries the back-layer tags pushed by open sheets;
+    // replaceState must keep them, or back would stop closing the top layer.
+    window.history.replaceState(window.history.state, "", query ? `?${query}` : window.location.pathname);
+  }, [urlRead, start, destination, destinationPlace]);
 
   // The dot follows every fix; anything that decides something for the rider
   // (nearest station, stop alerts) waits for `settled`, so a jittery fix can't
   // flip the destination station on the card.
-  const nearest = useMemo(
-    () => (settled ? nearestStation(settled.lat, settled.lon) : null),
-    [settled],
-  );
+  const nearest = useMemo(() => {
+    if (!settled) return null;
+    const found = nearestStation(settled.lat, settled.lon);
+    // A position in another city is not a Bangkok station suggestion.
+    return found && found.meters <= 30_000 ? found : null;
+  }, [settled]);
+
+  // Resolve a "route from here" shortcut once, after the position is trusted.
+  useEffect(() => {
+    if (!nearRequested || !nearest) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setStart(nearest.station);
+    setStartPlace(null);
+    setNearRequested(false);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [nearRequested, nearest]);
 
   // The route is derived, not staged: as soon as both ends exist the path is
   // highlighted. There is no separate confirm step to get stuck on.
@@ -255,19 +327,55 @@ export function HomeClient({
       name: destinationPlace.name,
     };
   }, [destination, destinationPlace, walkSpeed]);
+  // The straight estimate above paints at once; when Google answers, the
+  // same walk is redrawn along the actual footpath and the distance/time
+  // become Google's. Without a key, offline, or on any error the hook stays
+  // null and the honest straight line is what everyone sees.
+  const walkingRoute = useWalkingRoute(finalWalk);
+  const shownFinalWalk = useMemo<FinalWalk | null>(() => {
+    if (!finalWalk) return null;
+    if (!walkingRoute) return finalWalk;
+    return { ...finalWalk, path: walkingRoute.path, meters: walkingRoute.meters, minutes: walkingRoute.minutes };
+  }, [finalWalk, walkingRoute]);
   const firstWalk = useMemo<FinalWalk | null>(() => {
-    if (!start || !position || startPlace) return null;
-    const meters = haversineMeters([start.lat, start.lon], [position.lat, position.lon]);
+    if (!start) return null;
+    // A searched place used as the origin has its own walk to the station.
+    // Dropping it made the trip appear to start at the station instead.
+    if (startPlace) {
+      const meters = haversineMeters([start.lat, start.lon], [startPlace.lat, startPlace.lon]);
+      return {
+        from: { lat: startPlace.lat, lon: startPlace.lon },
+        to: { lat: start.lat, lon: start.lon },
+        meters,
+        minutes: walkEstimate(meters, walkSpeed),
+        name: startPlace.name,
+      };
+    }
+    // Use the settled fix: raw jitter must not rebuild the route and re-fit
+    // the camera on every GPS tick.
+    if (!settled) return null;
+    const meters = haversineMeters([start.lat, start.lon], [settled.lat, settled.lon]);
     if (meters > 1500) return null;
     return {
-      from: { lat: position.lat, lon: position.lon },
+      from: { lat: settled.lat, lon: settled.lon },
       to: { lat: start.lat, lon: start.lon },
       meters,
       minutes: walkEstimate(meters, walkSpeed),
       name: stationName(start, lang),
     };
-  }, [start, position, startPlace, walkSpeed, lang]);
-  const totalMinutes = (path?.minutes ?? 0) + (finalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0);
+  }, [start, settled, startPlace, walkSpeed, lang]);
+  // Door-to-door time now includes the wait for the first train (live when
+  // BTS data is fresh, otherwise half the line's headway). Same helper as
+  // the route sheet, so the header and the sheet cannot disagree.
+  const firstLeg = path ? firstRideLeg(path) : null;
+  const firstLegIndex = path && firstLeg ? path.legs.indexOf(firstLeg) : -1;
+  // The wait is at the stop (or after the walk) where the first train is
+  // boarded, not the stop where the ride leg ends.
+  const boardingCode = firstLegIndex > 0 ? path?.legs[firstLegIndex - 1]?.station.code : firstLeg?.station.code;
+  const firstArrivals = useArrivals(boardingCode ?? null);
+  const timing = path ? tripTiming(path, firstArrivals.data, firstArrivals.now) : null;
+  // Walk estimates are fractional; riders read whole minutes.
+  const totalMinutes = Math.round((timing?.minutes ?? path?.minutes ?? 0) + (shownFinalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0));
 
   // No route, but only because of lines turned off for routes: say which.
   const blockedBy = useMemo(
@@ -278,6 +386,7 @@ export function HomeClient({
   const fareLine = showFare ? fareText(t, computeFare(path, fares)) : "";
 
   const handleSetStart = (station: Station, place?: Place) => {
+    tapFeedback();
     setStart(station);
     setStartPlace(place ?? null);
     if (destination?.code === station.code) {
@@ -288,6 +397,7 @@ export function HomeClient({
 
   const handleSetDestination = (station: Station, place?: Place) => {
     if (start?.code === station.code) return;
+    tapFeedback();
     setDestination(station);
     setDestinationPlace(place ?? null);
     setSheetOpen(true);
@@ -330,14 +440,14 @@ export function HomeClient({
   };
 
   const panelState: RoutePanelState | null = useMemo(() => {
-    if (start && destination) return { mode: "route", start, destination, path, blockedBy, finalWalk, firstWalk };
+    if (start && destination) return { mode: "route", start, destination, path, blockedBy, finalWalk: shownFinalWalk, firstWalk };
     return null;
-  }, [start, destination, path, blockedBy, finalWalk, firstWalk]);
+  }, [start, destination, path, blockedBy, shownFinalWalk, firstWalk]);
 
   const startCode = start?.code ?? null;
   const destinationCode = destination?.code ?? null;
   const hasRoute = start !== null && destination !== null;
-  const stopAlert = useStopAlert(path, settled);
+  const stopAlert = useStopAlert(path, settled, () => setLocationRequested(true));
 
   const subtitle = !start && !destination
     ? t.hintIdle
@@ -355,76 +465,85 @@ export function HomeClient({
       >
         {t.skipToMap}
       </a>
-      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-neutral-200 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
-        <div className="min-w-0 flex-1 px-1">
-          <h1 className="truncate text-[15px] font-semibold leading-tight">{t.appTitle}</h1>
-          {hasRoute && start && destination ? (
-            <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
-              <span lang={lang} title={stationName(start, lang)}>{stationName(start, lang)}</span>
-              <span aria-hidden="true"> → </span>
-              <span lang={lang} title={stationName(destination, lang)}>{stationName(destination, lang)}</span>
-              {path && <span> · {t.aboutMinutes(totalMinutes)}</span>}
-              {path && fareLine && <span data-testid="header-fare"> · {fareLine}</span>}
-            </p>
-          ) : start || destination ? (
-            <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
-              {start && !destination ? (
-                <>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.start}:</span>{" "}
-                  <span lang={lang}>{stationName(start, lang)}</span>
-                  <span> · {t.hintStartSet}</span>
-                </>
-              ) : (
-                <>
-                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.destination}:</span>{" "}
-                  <span lang={lang}>{stationName(destination!, lang)}</span>
-                  <span> · {t.hintDestSet}</span>
-                </>
+      <header className="shrink-0 border-b border-neutral-200 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
+        <div className="flex min-h-14 items-center gap-1">
+          <div className="min-w-0 flex-1 px-1">
+            <h1 className="truncate text-[15px] font-semibold leading-tight">{t.appTitle}</h1>
+            {!hasRoute && (start || destination) && (
+              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
+                {start && !destination ? (
+                  <>
+                    <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.start}:</span>{" "}
+                    <span lang={lang}>{stationName(start, lang)}</span>
+                    <span> · {t.hintStartSet}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.destination}:</span>{" "}
+                    <span lang={lang}>{stationName(destination!, lang)}</span>
+                    <span> · {t.hintDestSet}</span>
+                  </>
+                )}
+              </p>
+            )}
+            {!hasRoute && !start && !destination && !compactHeader && (
+              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">{subtitle}</p>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <LangToggle />
+            <ReportIssue
+              trigger="header"
+              context={{
+                lang,
+                mapProvider: loadedMap,
+                startCode: start?.code ?? null,
+                destinationCode: destination?.code ?? null,
+                focusStationCode: focusStation?.code ?? null,
+                routeMinutes: path ? totalMinutes : null,
+                routeChanges: path?.changes ?? null,
+              }}
+            />
+            <StationSearch
+              onSelectStation={handleSearchSelect}
+              onSelectPlace={handlePlaceSelect}
+            />
+            <SettingsMenu />
+          </div>
+        </div>
+        {hasRoute && start && destination && (
+          <div className="flex items-center gap-1 pb-1.5">
+            <p className="min-w-0 flex-1 px-1 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
+              <span className="block truncate" title={`${stationName(start, lang)} → ${stationName(destination, lang)}`}>
+                <span lang={lang}>{stationName(start, lang)}</span>
+                <span aria-hidden="true"> → </span>
+                <span lang={lang}>{stationName(destination, lang)}</span>
+              </span>
+              {path && (
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                  <span className="font-medium text-neutral-800 dark:text-neutral-200">{t.aboutMinutes(totalMinutes)}</span>
+                  {fareLine && <span data-testid="header-fare">{fareLine}</span>}
+                </span>
               )}
             </p>
-          ) : (
-            !compactHeader && (
-              <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">{subtitle}</p>
-            )
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {hasRoute && (
             <button
               onClick={swapRoute}
               aria-label={t.swap}
               title={t.swap}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
             >
               <ArrowLeftRight size={16} aria-hidden="true" />
             </button>
-          )}
-          {hasRoute && (
             <button
               onClick={clearRoute}
               aria-label={t.clear}
               title={t.clear}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-red-50 hover:text-red-700 dark:text-neutral-400 dark:hover:bg-red-950 dark:hover:text-red-400"
             >
               <X size={16} aria-hidden="true" />
             </button>
-          )}
-          <LangToggle />
-          <ReportIssue
-            trigger="header"
-            context={{
-              lang,
-              mapProvider: loadedMap,
-              startCode: start?.code ?? null,
-              destinationCode: destination?.code ?? null,
-              focusStationCode: focusStation?.code ?? null,
-              routeMinutes: path ? path.minutes + (finalWalk?.minutes ?? 0) + (firstWalk?.minutes ?? 0) : null,
-              routeChanges: path?.changes ?? null,
-            }}
-          />
-          <StationSearch onSelectStation={handleSearchSelect} onSelectPlace={handlePlaceSelect} />
-          <SettingsMenu />
-        </div>
+          </div>
+        )}
       </header>
       {/* Operator line colours as a hairline under the header: brand, not data. */}
       <div
@@ -459,7 +578,7 @@ export function HomeClient({
               return (
                 <button
                   key={`${tr.from}-${tr.to}`}
-                  onClick={() => { setStart(fromS); setDestination(toS); setSheetOpen(true); }}
+                  onClick={() => { tapFeedback(); setStart(fromS); setDestination(toS); setSheetOpen(true); }}
                   className="shrink-0 rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-sm hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
                 >
                   {stationName(fromS, lang)} → {stationName(toS, lang)}
@@ -500,10 +619,11 @@ export function HomeClient({
             startCode={startCode}
             destinationCode={destinationCode}
             path={path}
-            finalWalk={finalWalk}
+            finalWalk={shownFinalWalk}
             firstWalk={firstWalk}
             pathOptions={routeOptions}
             userPosition={position}
+            onRequestLocation={() => setLocationRequested(true)}
             focusStation={focusStation}
             focusPlace={focusPlace}
             sheetOpen={sheetOpen && hasRoute}
@@ -518,10 +638,11 @@ export function HomeClient({
             startCode={startCode}
             destinationCode={destinationCode}
             path={path}
-            finalWalk={finalWalk}
+            finalWalk={shownFinalWalk}
             firstWalk={firstWalk}
             pathOptions={routeOptions}
             userPosition={position}
+            onRequestLocation={() => setLocationRequested(true)}
             focusStation={focusStation}
             focusPlace={focusPlace}
             sheetOpen={sheetOpen && hasRoute}
@@ -532,8 +653,12 @@ export function HomeClient({
         {nearest && !hasRoute && (
           <button
             onClick={() => {
+              tapFeedback();
               setStart(nearest.station);
               setStartPlace(null);
+              // Open the station card too, so the rider can confirm the
+              // platform and see the live trains before choosing a destination.
+              setFocusStation({ ...nearest.station });
               // remember the walk from the rider to the station
               if (settled) {
                 // stored via state below; we reuse userPosition via a temp? We'll compute in HomeClient as firstWalk
@@ -543,7 +668,7 @@ export function HomeClient({
           >
             <Navigation size={14} className="shrink-0 text-blue-700 dark:text-blue-400" aria-hidden="true" />
             <span className="truncate">
-              {t.nearest}: {stationName(nearest.station, lang)} — start route
+              {t.nearest}: {stationName(nearest.station, lang)} — {t.startRoute}
             </span>
             <span className="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">
               {distanceLabel(nearest.meters)}

@@ -62,15 +62,26 @@ test.describe("search & AI discoverability", () => {
     }
   });
 
-  test("home page has indexable metadata and structured data", async ({ page }) => {
+  test("home page is the V2 app with indexable metadata and structured data", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
     await expect(page).toHaveTitle(/Bangkok BTS & MRT Map/);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /live BTS train arrivals/);
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /bangkok-transit\.com/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /bangkok-transit\.com\/?$/);
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", /og-default\.png/);
+    await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute("content", /noindex/);
     const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
     expect(ld.length).toBeGreaterThan(0);
     for (const block of ld) expect(() => JSON.parse(block)).not.toThrow();
+  });
+
+  test("/classic and /v2 are noindex fallbacks", async ({ request }) => {
+    const classic = await request.get("/classic");
+    expect(classic.status()).toBe(200);
+    expect(await classic.text()).toMatch(/<meta name="robots" content="noindex[^"]*"/);
+    const v2 = await request.get("/v2");
+    expect(v2.status()).toBe(200);
+    expect(await v2.text()).toMatch(/<meta name="robots" content="noindex[^"]*"/);
   });
 
   test("a station page renders crawlable content and links to the map", async ({ page }) => {

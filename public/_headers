@@ -13,31 +13,35 @@
   # appears in the build or in local/e2e runs), and Google Maps/Places for
   # riders who opt into the Google map. The e2e suite fails on any CSP
   # violation, so a new origin can't slip in unnoticed.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://*.googleusercontent.com https://*.ggpht.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://tiles.openfreemap.org https://live.bangkok-transit.com https://cloudflareinsights.com https://places.googleapis.com https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com; worker-src 'self' blob:; media-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.gstatic.com https://*.googleusercontent.com https://*.ggpht.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://tiles.openfreemap.org https://live.bangkok-transit.com https://reports.bangkok-transit.com https://cloudflareinsights.com https://places.googleapis.com https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com; worker-src 'self' blob:; media-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
 
-# The home page names what it will need first, as `Link` headers. With Cloudflare's
-# Early Hints switched on (dashboard: Speed > Settings > Content Optimization;
-# see docs/operations.md) the edge sends these as a 103 response while it is
-# still fetching the page, so the browser opens the tile connection and starts
-# the map style and line geometry before the HTML has even arrived. Without the
-# toggle they still work as ordinary headers, just a little later.
-# Keep each one identical to how the page requests it, or the browser downloads
-# it twice: the style is preloaded in app/layout.tsx (MAP_STYLE_URL) and the
-# geometry is fetched by lib/line-geometry.ts, both in anonymous CORS mode
-# (hence `crossorigin`). Measured: one request each, lines ~0.1-0.9 s sooner on
-# slow 4G. The MapLibre worker is deliberately not listed: its own request does
-# not reuse a preloaded copy, so it downloaded three times.
+# The home page names where agents find the API catalog and its machine-readable
+# resources as `Link` headers (RFC 8288 / RFC 9727). The default V2 Home is
+# journey-first and does not load the map, so the map's Early Hints preloads
+# live on the classic fallback below instead.
 /
-  Link: <https://tiles.openfreemap.org>; rel=preconnect; crossorigin
-  Link: <https://tiles.openfreemap.org/styles/liberty>; rel=preload; as=fetch; crossorigin
-  Link: </line-geometry.json>; rel=preload; as=fetch; crossorigin
-  # For agents (RFC 8288 / RFC 9727): where the machine-readable resources are.
-  # Plain headers only - Early Hints just uses the preload/preconnect ones above.
   Link: </.well-known/api-catalog>; rel="api-catalog"
   Link: </openapi.json>; rel="service-desc"; type="application/openapi+json"
   Link: </llms.txt>; rel="service-doc"; type="text/plain"
   Link: </llms.txt>; rel="describedby"; type="text/plain"
   Link: </md/index.md>; rel="alternate"; type="text/markdown"
+
+# The classic fallback still opens on the MapLibre map, so it names what it
+# needs first as `Link` headers. With Cloudflare's Early Hints switched on
+# (dashboard: Speed > Settings > Content Optimization; see docs/operations.md)
+# the edge sends these as a 103 response while it is still fetching the page, so
+# the browser opens the tile connection and starts the map style and line
+# geometry before the HTML has even arrived. Without the toggle they still work
+# as ordinary headers, just a little later.
+# Keep each one identical to how the page requests it, or the browser downloads
+# it twice: the style is preloaded in app/classic/layout.tsx (MAP_STYLE_URL) and
+# the geometry is fetched by lib/line-geometry.ts, both in anonymous CORS mode
+# (hence `crossorigin`). The MapLibre worker is deliberately not listed: its own
+# request does not reuse a preloaded copy, so it downloaded three times.
+/classic
+  Link: <https://tiles.openfreemap.org>; rel=preconnect; crossorigin
+  Link: <https://tiles.openfreemap.org/styles/liberty>; rel=preload; as=fetch; crossorigin
+  Link: </line-geometry.json>; rel=preload; as=fetch; crossorigin
 
 # Content-hashed build output never changes under the same name.
 /_next/static/*

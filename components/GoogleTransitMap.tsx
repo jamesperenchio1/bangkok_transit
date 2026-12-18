@@ -21,7 +21,7 @@ import {
   type LineSegments,
 } from "@/lib/line-geometry";
 import { estimateTrains, routeHops, trainOnRoute, type TrainEstimate } from "@/lib/live-trains";
-import { markMapPainted, whenMapPainted } from "@/lib/map-ready";
+import { markMapPainted, resetMapPainted, whenMapPainted } from "@/lib/map-ready";
 import {
   ENDPOINT_COLOR,
   FOCUS_PADDING,
@@ -39,6 +39,7 @@ import {
   routeFitPadding,
   routeParts,
   stationVisuals,
+  tripEnd,
   type StationVisual,
 } from "@/lib/map-data";
 import { motionDuration, useSettingsStore } from "@/lib/settings-store";
@@ -73,6 +74,7 @@ export interface GoogleTransitMapProps {
   /** Route preferences, so a place card picks its station the same way the route does. */
   pathOptions?: PathOptions;
   userPosition: GeoPosition | null;
+  onRequestLocation?: () => void;
   focusStation: Station | null;
   focusPlace: Place | null;
   sheetOpen: boolean;
@@ -92,7 +94,7 @@ const STATION_BOUNDS = {
 /** The map has this long to show its first tiles before Google is given up on. */
 const LOAD_TIMEOUT_MS = 15_000;
 
-const WALK_COLOR = "#525252";
+const WALK_COLOR = "#0f766e";
 const GPS_COLOR = "#2563eb";
 const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif`;
 
@@ -165,6 +167,7 @@ export function GoogleTransitMap({
   firstWalk,
   pathOptions,
   userPosition,
+  onRequestLocation,
   focusStation,
   focusPlace,
   sheetOpen,
@@ -176,11 +179,12 @@ export function GoogleTransitMap({
   const layerRef = useRef<TransitLayer | null>(null);
   /** The track that is drawn: curved when known, straight stand-in until it arrives. */
   const [segments, setSegments] = useState<LineSegments | null>(null);
-  /** The real curved track, or null until it has arrived (trains and routes wait for it). */
+  /** The track trains are placed on: curved when known, straight stand-in until then. */
   const realGeometryRef = useRef<LineSegments | null>(null);
   const [ready, setReady] = useState(false);
   const baseLines = useRef<google.maps.Polyline[]>([]);
   const routeLines = useRef<google.maps.Polyline[]>([]);
+  const tripEndMarker = useRef<google.maps.Marker | null>(null);
   const gpsCircle = useRef<google.maps.Circle | null>(null);
   const nodes = useRef(new Map<string, StationNode>());
   const trainNodes = useRef(new Map<string, TrainNode>());
@@ -359,6 +363,7 @@ export function GoogleTransitMap({
   // ---- Boot --------------------------------------------------------------
 
   useEffect(() => {
+    resetMapPainted();
     let cancelled = false;
     let stopGeometry: (() => void) | null = null;
     let loadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -405,6 +410,7 @@ export function GoogleTransitMap({
         g.maps.event.addListenerOnce(map, "tilesloaded", () => clearTimeout(loadTimer)),
         // The first view fully drawn: live times and the offline download may start.
         g.maps.event.addListenerOnce(map, "idle", () => {
+          if (cancelled) return;
           markMapPainted();
           latest.current.onLoad?.();
         }),
@@ -425,8 +431,9 @@ export function GoogleTransitMap({
       // already arrived, straight station-to-station track otherwise, with the
       // curves swapped in when they land. Never a missing or unconnected line.
       const known = loadedLineGeometry();
-      if (known) realGeometryRef.current = known;
-      setSegments(known ?? stationLineSegments());
+      const initial = known ?? stationLineSegments();
+      realGeometryRef.current = initial;
+      setSegments(initial);
       if (!known) {
         stopGeometry = loadLineGeometryInBackground((real) => {
           if (cancelled) return;
@@ -454,6 +461,8 @@ export function GoogleTransitMap({
       for (const line of [...baseLines.current, ...routeLines.current]) line.setMap(null);
       baseLines.current = [];
       routeLines.current = [];
+      tripEndMarker.current?.setMap(null);
+      tripEndMarker.current = null;
       gpsCircle.current?.setMap(null);
       gpsCircle.current = null;
       closeCard();
@@ -462,7 +471,9 @@ export function GoogleTransitMap({
       base.clear();
       trains.clear();
       mapRef.current = null;
+      realGeometryRef.current = null;
       (window as unknown as { __googleMap?: unknown }).__googleMap = undefined;
+      resetMapPainted();
     };
     // The map is created once; every setting and prop is applied by the effects below.
   }, []);
@@ -514,30 +525,18 @@ export function GoogleTransitMap({
     if (!map || !ready) return;
     for (const line of routeLines.current) line.setMap(null);
     routeLines.current = [];
+    tripEndMarker.current?.setMap(null);
+    tripEndMarker.current = null;
     if (!path) return;
     let stale = false;
     void fetchLineGeometry().then((real) => {
       if (stale) return;
       const g = window.google;
-      routeLines.current = routeParts(path, real, finalWalk, firstWalk).map(({ line, walk, points }) => {
+      routeLines.current = routeParts(path, real, finalWalk, firstWalk).flatMap(({ line, walk, points }) => {
         const pathLatLng = points.map(([lat, lng]) => ({ lat, lng }));
-        return walk
-          ? new g.maps.Polyline({
-              map,
-              path: pathLatLng,
-              strokeOpacity: 0,
-              clickable: false,
-              zIndex: 20,
-              // A dashed line: Google has no dash style, so a repeated 1px-gap symbol draws it.
-              icons: [
-                {
-                  icon: { path: "M 0,-1 0,1", strokeOpacity: 1, strokeColor: WALK_COLOR, scale: Math.max(2, routeWidth - 2) / 2 },
-                  offset: "0",
-                  repeat: "9px",
-                },
-              ],
-            })
-          : new g.maps.Polyline({
+        if (!walk) {
+          return [
+            new g.maps.Polyline({
               map,
               path: pathLatLng,
               strokeColor: LINE_COLORS[line as LineKey] ?? "#666666",
@@ -545,8 +544,73 @@ export function GoogleTransitMap({
               strokeWeight: routeWidth,
               clickable: false,
               zIndex: 20,
-            });
+            }),
+          ];
+        }
+        // Google has no dash style: repeated round symbols make the dot trail,
+        // with a wider white copy underneath as the halo.
+        return [
+          new g.maps.Polyline({
+            map,
+            path: pathLatLng,
+            strokeOpacity: 0,
+            clickable: false,
+            zIndex: 19,
+            icons: [
+              {
+                icon: {
+                  path: g.maps.SymbolPath.CIRCLE,
+                  scale: 4.2,
+                  fillColor: "#fff",
+                  fillOpacity: 0.95,
+                  strokeOpacity: 0,
+                },
+                offset: "0",
+                repeat: "12px",
+              },
+            ],
+          }),
+          new g.maps.Polyline({
+            map,
+            path: pathLatLng,
+            strokeOpacity: 0,
+            clickable: false,
+            zIndex: 20,
+            icons: [
+              {
+                icon: {
+                  path: g.maps.SymbolPath.CIRCLE,
+                  scale: 2.2,
+                  fillColor: WALK_COLOR,
+                  fillOpacity: 1,
+                  strokeOpacity: 0,
+                },
+                offset: "0",
+                repeat: "12px",
+              },
+            ],
+          }),
+        ];
       });
+
+      // Picking a place closes its card, so mark where the walk ends.
+      const end = tripEnd(finalWalk);
+      if (end) {
+        tripEndMarker.current = new g.maps.Marker({
+          map,
+          position: { lat: end.lat, lng: end.lon },
+          title: `${end.label} · ${end.detail}`,
+          zIndex: 25,
+          icon: {
+            path: g.maps.SymbolPath.CIRCLE,
+            scale: 8,
+            fillColor: WALK_COLOR,
+            fillOpacity: 1,
+            strokeColor: "#fff",
+            strokeWeight: 3,
+          },
+        });
+      }
     });
     return () => {
       stale = true;
@@ -568,7 +632,9 @@ export function GoogleTransitMap({
       if ((map.getZoom() ?? 0) > cap) map.setZoom(cap);
     });
     return () => listener.remove();
-  }, [ready, path, finalWalk, firstWalk, sheetOpen]);
+    // Walking geometry arriving later must not refit and interrupt exploration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, path, sheetOpen]);
 
   // ---- Stations: dots, tap targets and names -------------------------------
 
@@ -744,7 +810,7 @@ export function GoogleTransitMap({
 
   // "Follow me": keep the map centred on the rider; dragging the map turns it off.
   useEffect(() => {
-    if (!ready || !userPosition || !followMe || movingRef.current) return;
+    if (!ready || !userPosition || !followMe) return;
     moveTo({ lat: userPosition.lat, lng: userPosition.lon });
     // moveTo reads only refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -827,7 +893,8 @@ export function GoogleTransitMap({
     if (!layer || !container || !ready) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const place = createTrainPlacer();
+    let place = createTrainPlacer();
+    let placedSegments: LineSegments | null = null;
     const live = trainNodes.current;
     const list = document.createElement("ul");
     list.className = "sr-only";
@@ -891,6 +958,10 @@ export function GoogleTransitMap({
         paintList([]);
         if (trainCardRef.current) closeCard();
         return;
+      }
+      if (segs !== placedSegments) {
+        placedSegments = segs;
+        place = createTrainPlacer();
       }
       const hops = routeHopsRef.current;
       const routing = hops !== null;
@@ -995,23 +1066,36 @@ export function GoogleTransitMap({
     }
 
     // A timeout chain rather than an interval so the battery-saver setting
-    // takes effect on the next tick without restarting anything.
+    // takes effect on the next tick without restarting anything. Stop the
+    // chain while the tab is hidden and resume it on return, rather than
+    // waking up several times a second to skip frames.
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let started = false;
+    const stopTimer = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
     const tick = () => {
-      if (cancelled) return;
+      if (cancelled || document.hidden) return;
       frame();
       const s = useSettingsStore.getState().settings;
       timer = setTimeout(tick, reduced || s.reduceMotion || s.trainRate === "saver" ? TRAIN_SLOW_FRAME_MS : TRAIN_FRAME_MS);
     };
+    const onVisibility = () => {
+      stopTimer();
+      if (!document.hidden && started && !cancelled) tick();
+    };
     // Trains are a second thought: the map and stations come first.
     void whenMapPainted().then(() => {
-      if (!cancelled) tick();
+      if (cancelled) return;
+      started = true;
+      if (!document.hidden) tick();
     });
-    document.addEventListener("visibilitychange", frame);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", frame);
+      stopTimer();
+      document.removeEventListener("visibilitychange", onVisibility);
       for (const [id] of live) layer.remove(`t:${id}`);
       live.clear();
       list.remove();
@@ -1026,6 +1110,7 @@ export function GoogleTransitMap({
       {settings.locateButton && (
         <LocateButton
           position={userPosition}
+          onRequest={onRequestLocation ?? (() => {})}
           onLocate={(p) => {
             const map = mapRef.current;
             if (!map) return;

@@ -1,4 +1,4 @@
-import { expect, liveDocument, mapReady, serveArrivals, test } from "./fixtures";
+import { expect, liveDocument, serveArrivals, test } from "./fixtures";
 
 // Header and cache checks are about the server, not the viewport: once is enough.
 test.beforeEach(({}, testInfo) => {
@@ -28,6 +28,7 @@ test.describe("security headers", () => {
         "https://live.bangkok-transit.com",
         "https://maps.googleapis.com",
         "https://places.googleapis.com",
+        "https://reports.bangkok-transit.com",
         "https://tiles.openfreemap.org",
         "https://*.googleapis.com",
         "https://*.gstatic.com",
@@ -42,17 +43,21 @@ test.describe("security headers", () => {
     expect(headers["permissions-policy"]).toBe("geolocation=(self)");
   });
 
-  test("the home page, and only the home page, names the map's first downloads for Early Hints and where agents find the API catalog", async ({ request }) => {
-    // public/_headers: Cloudflare turns these into a 103 once Early Hints is on.
-    const link = (await request.get("/")).headers()["link"] ?? "";
-    expect(link).toContain("<https://tiles.openfreemap.org>; rel=preconnect");
-    expect(link).toContain("<https://tiles.openfreemap.org/styles/liberty>; rel=preload; as=fetch; crossorigin");
-    expect(link).toContain("</line-geometry.json>; rel=preload; as=fetch; crossorigin");
-    // Agent discovery (RFC 8288 / 9727), on the same header.
-    expect(link).toContain('</.well-known/api-catalog>; rel="api-catalog"');
-    expect(link).toContain('</openapi.json>; rel="service-desc"');
-    expect(link).toContain('</md/index.md>; rel="alternate"; type="text/markdown"');
-    // Only the page that has the map: the SEO pages don't need these downloads.
+  test("the home page names agent discovery, while the classic fallback carries the map's Early Hints preloads", async ({ request }) => {
+    const homeLink = (await request.get("/")).headers()["link"] ?? "";
+    // Agent discovery (RFC 8288 / 9727) stays on the default root.
+    expect(homeLink).toContain('</.well-known/api-catalog>; rel="api-catalog"');
+    expect(homeLink).toContain('</openapi.json>; rel="service-desc"');
+    expect(homeLink).toContain('</md/index.md>; rel="alternate"; type="text/markdown"');
+    // The V2 Home does not load the map, so the map's Early Hints preloads are
+    // only on the classic fallback.
+    expect(homeLink).not.toContain("<https://tiles.openfreemap.org>; rel=preconnect");
+    expect(homeLink).not.toContain("</line-geometry.json>; rel=preload");
+    const classicLink = (await request.get("/classic")).headers()["link"] ?? "";
+    expect(classicLink).toContain("<https://tiles.openfreemap.org>; rel=preconnect");
+    expect(classicLink).toContain("<https://tiles.openfreemap.org/styles/liberty>; rel=preload; as=fetch; crossorigin");
+    expect(classicLink).toContain("</line-geometry.json>; rel=preload; as=fetch; crossorigin");
+    // Content pages don't need any of these downloads.
     expect((await request.get("/lines")).headers()["link"]).toBeUndefined();
   });
 });
@@ -72,7 +77,13 @@ test.describe("caching", () => {
   test("the service worker never stores the live arrivals document", async ({ page }) => {
     await serveArrivals(page, liveDocument);
     await page.goto("/");
-    await mapReady(page);
+    await expect(page.getByRole("heading", { name: "Where are you headed?" })).toBeVisible();
+    // Open a BTS station card so the shared live poll actually runs on the
+    // default V2 path, then reload under the worker.
+    await page.getByRole("button", { name: "Explore", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Filter stations" }).fill("Siam");
+    await page.getByRole("button", { name: "Show on map: Siam", exact: true }).click();
+    await expect(page.locator(".v2-explore-station-card .v2-live")).toContainText("Live");
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
