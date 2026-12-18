@@ -74,8 +74,15 @@ export function liveDocument(): ArrivalsDocument {
   };
 }
 
-export function downDocument(): ArrivalsDocument {
-  const since = new Date(Date.now() - 20 * 60_000).toISOString();
+/**
+ * Midday in Bangkok. With nothing held, the card answers from the timetable
+ * outside service hours ("Service has not started yet") instead of naming the
+ * outage, so those tests pin the clock here to pass whenever CI happens to run.
+ */
+export const MIDDAY = new Date("2026-01-16T05:00:00Z");
+
+export function downDocument(now = Date.now()): ArrivalsDocument {
+  const since = new Date(now - 20 * 60_000).toISOString();
   return {
     arrivals: {},
     total: liveStations.length,
@@ -129,7 +136,8 @@ export async function failArrivals(page: Page) {
 export async function openStationCard(page: Page, query: string) {
   await page.getByRole("button", { name: /Search stations|ค้นหา/ }).click();
   await page.getByRole("combobox").fill(query);
-  await page.getByRole("option").first().click();
+  // Choosing a result plans a trip there; this row opens its card instead.
+  await page.getByRole("button", { name: /map and live times|แผนที่และเวลารถ/ }).click();
   const card = page.locator(".maplibregl-popup");
   await expect(card).toBeVisible();
   return card;
@@ -198,6 +206,12 @@ export const test = base.extend<{ problems: string[]; placesOnline: boolean }>({
       // No test may depend on the real third-party service: it answers
       // "nothing found" unless a test serves its own results.
       await servePlaces(page, []);
+      // Same for the walking-geometry lookup: with a key baked into the build
+      // the real Routes API answers 400 to test coordinates. "No route" makes
+      // the app keep its straight-line fallback, which is what tests expect.
+      await page.route("https://routes.googleapis.com/**", (route) =>
+        route.fulfill({ json: { routes: [] }, headers: { "access-control-allow-origin": "*" } }),
+      );
       await page.addInitScript((online) => {
         try {
           if (!localStorage.getItem("bts:settings:v1")) {

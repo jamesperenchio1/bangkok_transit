@@ -77,7 +77,7 @@ test.describe("accessibility", () => {
     await browse.getByRole("button", { name: /Siam/ }).first().focus();
     await page.keyboard.press("Enter");
     await expect(browse).toBeHidden();
-    await expect(page.locator(".maplibregl-popup").getByText("Siam", { exact: true })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe("CEN");
   });
 
   test("the settings dialog is keyboard operable and returns focus", async ({ page }) => {

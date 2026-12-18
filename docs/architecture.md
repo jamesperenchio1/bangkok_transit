@@ -30,7 +30,7 @@ So the browser can't talk to it, and nothing per-user may talk to it either: per
 cron * * * * *  ──► Worker.scheduled() ──► ArrivalsPoller.ensureRunning()   (watchdog)
                                                 │ re-arms the alarm if none is set
                                                 ▼
-                     ArrivalsPoller.alarm()  ── every 90 s (5 min overnight; backoff when down)
+                     ArrivalsPoller.alarm()  ── every 90 s while trains run (silent 01:15–04:45; backoff when down)
                        1. pick the 31 stalest of 60 stations (3 while the upstream is down)
                        2. fetch them, 6 at a time, within a 9.5 s budget; stop at the first 429
                           └─► relay on a Thai line ──► www.ebm.co.th   (the origin 403s non-Thai IPs)
@@ -53,7 +53,7 @@ The site (`bangkok-transit.com`) is a static Next.js export served as Workers st
 ### Why a Durable Object
 
 - **Exactly one poller worldwide, by construction.** `idFromName("bts")` always addresses the same object, so there's no lock or leader election to get wrong.
-- **A cadence set by the cyclists, not the feed.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself. Since the upstream moved behind the relay the poller takes half the network every 90 s, so each station refreshes about every 3 minutes — still quicker than the 3–5 min headway it is reporting, and roughly a tenth of the calls the old 10-second loop made.
+- **A cadence set by the cyclists, not the feed.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself. Since the upstream moved behind the relay the poller takes half the network every 90 s, so each station refreshes about every 3 minutes — still quicker than the 3–5 min headway it is reporting, and roughly a tenth of the calls the old 10-second loop made. Between 01:15 and 04:45 it calls nothing at all: the trains are parked, the only possible answer is "not running", and the timetable already says that.
 - **State without a database.** Readings live in memory and in the published R2 file (reloaded after an eviction); upstream health lives in the object's own storage, so an eviction doesn't reset the backoff or lose the outage history.
 - **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 31 stalest stations — normally the other half from last time, so every station refreshes about every 3 minutes. A station that failed is stalest next time and retried first.
 
@@ -104,7 +104,7 @@ Android's back button and the iOS edge swipe fire `popstate`; a static export ha
 - What the live-times block says is decided once, in `lib/arrivals-view.ts`, and drawn twice: `components/StationEta.tsx` (map card, v2 sheet) and `components/StationArrivals.tsx` (station page). Outside the timetable — or when the next live train is more than 20 minutes out — it returns *service has not started / has ended* with the first train per direction, instead of counting down tomorrow's first trains at 3am.
 - Station facts are one component too: `components/StationFacts.tsx` draws the landmark and exits for the map card, the v2 sheet and the station page, so the same station reads the same everywhere. Runs of bare exits collapse to `1–4`.
 - Readings older than the freshness window are shown as *last known* (amber, with their age) and keep counting down; past an hour (`PAUSED_AFTER_MS`) the countdowns are spent, so the card says *live times paused since HH:MM* and lets the published timetable answer, and past six hours the reading is dropped everywhere — server, store and render. The app must never say "unavailable" while it still holds a real reading, so a feed that stops for a morning shows a paused card, not a blank one. If the poller reports the upstream down, the card says so.
-- The window follows the poller's own cadence rather than a fixed 90 s. The published document carries `poll.everyMs` and `poll.quiet`: the poller deliberately refreshes each station every few minutes (five overnight), so the window is `everyMs + 60 s`, never past the one-hour pause point. Without that, every card and every station page claimed *last known* between polls while nothing was wrong.
+- The window follows the poller's own cadence rather than a fixed 90 s. The published document carries `poll.everyMs`: the poller deliberately refreshes each station every few minutes, so the window is `everyMs + 60 s`, never past the one-hour pause point. Without that, every card and every station page claimed *last known* between polls while nothing was wrong. Overnight there is no poll at all and therefore no reading younger than the last one before 01:15 — that is why the timetable answers first between the last train and the first, and why the "no data" card says *service has ended*, not *unavailable*.
 - The service worker never caches `arrivals.json` (`NetworkOnly`): a cached copy's old `Date` header would wind the client's clock back and make stale times look live.
 
 ## Offline (`app/sw.ts`, `lib/offline-warm.ts`)
@@ -127,6 +127,17 @@ Everything except live times is local data, so the app is offline-first:
 The default map is MapLibre with OpenFreeMap tiles, cached on the device (see *Offline*): it is the app's promise that it works with no internet, and it makes zero Google requests on its own. The one exception is a place as the destination: the first time, the walk from the station to that place asks Google for road-following geometry (see *Walking geometry*); with no key, offline, or any failure, the walk is drawn as the honest straight line. Settings → Map offers Google Maps as an opt-in extra, only in builds that have a Google key. It is a *twin*, not a rewrite: everything that decides what is drawn (station dots and which dim, line and route geometry, label text and zoom thresholds, camera padding for the route sheet, train placement and text, the station/place/train cards) lives in provider-neutral modules (`lib/map-data.ts`, `lib/train-model.ts`, `lib/label-layout.ts`, `components/map-cards.tsx`), and the two maps differ only in how they draw it. MapLibre uses GeoJSON layers; Google uses native polylines for the track and one DOM overlay (`components/google-layer.ts`) for everything that marks a point (dots with 44 px tap targets, collision-managed names, trains, the GPS dot, cards). Every marker there is a zero-size box at its coordinate, which is what keeps dots exactly on the line (station coordinates are the reference, within ~5 m of the track for 90% of stations, 37 m at worst; `tests/line-geometry.test.ts` pins it). Google zoom numbers run one ahead of MapLibre's; every zoom setting is on MapLibre's scale and converted.
 
 `chooseMap` decides which one mounts: Google only when chosen, keyed, online at load and not already failed; otherwise MapLibre, with a notice if the rider had asked for Google. A bad or blocked key (`gm_authFailure`) or a 15 s load timeout falls back too. Settings rows that only make sense on one map (`provider` in the catalog) are hidden on the other.
+
+## Motion and interaction (`lib/motion.ts`, `lib/route-reveal.ts`, `app/globals.css`)
+
+Everything that moves is one small system, so the app feels like one thing rather than a set of independent effects.
+
+- **One vocabulary.** CSS uses the `--ease-out` token; JS-driven animation uses `easeOut` and the durations in `lib/motion.ts`. Add a new animation by reusing these, not by writing a new curve.
+- **Reduced motion is a rule, not a per-feature check.** The OS setting and the in-app *Reduce motion* both zero every CSS animation, transition and delay (`app/globals.css`); JS animation reads `motionDuration()` (`lib/settings-store.ts`), which returns 0. A new animation must go through one of the two.
+- **Route draw-in.** `revealParts` (pure, tested) returns the route as drawn at a fraction of its length, origin first; MapLibre feeds it into the GeoJSON source and Google into the polylines' paths, one `requestAnimationFrame` loop each. The geometry is computed once per animation, not per frame.
+- **Route sheet.** Opens with an eased slide; its grabber and header drag it between snap heights (or tap the grabber); rows ease in one after another (`.bt-rise`). Tapping a stop shows that station on the map and leaves the sheet open.
+- **Station tap.** The tapped station gets a ring that grows out of its dot and lasts as long as its card. The card lists every line there. Tap targets are 44 px or more (`STATION_HIT_PAD` on MapLibre, the 44 px buttons on Google) and where two overlap the nearest dot wins. The camera pans just enough to keep the dot and its card on screen (`panToReveal`, sized from the measured open card via `cardRoom`), and when a station is brought into view with the route sheet open, the part of the map the sheet covers counts as hidden (`focusPadding`, `focusShiftPx`). Choosing Start or Destination ticks the button and the card closes a moment later (`CARD_LINGER_MS`), only if it is still the same card.
+- **Both maps, one decision.** Padding, reveal distance, hit size, timings and the route draw-in fraction are in shared modules; each map only applies them (MapLibre `easeTo` offset and GeoJSON, Google `panBy`/polylines and a DOM ring).
 
 ## Station alert (`lib/stop-alert.ts`, `lib/use-stop-alert.ts`, `lib/alert-output.ts`)
 
@@ -204,7 +215,7 @@ All numbers per day unless stated; limits are Cloudflare's free plan (checked ag
 | Resource | Usage | Free limit | Share |
 | --- | --- | --- | --- |
 | Durable Object requests (alarms + watchdog RPC) | ≈ 860 alarms + 1,440 cron calls ≈ 2,300 | 100,000 | ~2% |
-| Durable Object duration (128 MB) | ≈ 1,100 GB-s (860 alarms, ~1.2 s awake each; quiet hours poll every 5 min) | 13,000 GB-s | ~8% |
+| Durable Object duration (128 MB) | ≈ 1,000 GB-s (≈820 alarms while trains run, ~1.2 s awake each; none between 01:15 and 04:45) | 13,000 GB-s | ~8% |
 | Worker requests (cron) | 1,440 | 100,000 | ~1.5% |
 | R2 Class A (writes) | ≤ 860/day ≈ 26k/month; identical documents are skipped | 1M / month | ≤ 3% |
 | R2 Class B (reads) | edge revalidations go through one upper tier (Smart Tiered Cache, enabled): ≤ 8,640/day ≈ 260k/month | 10M / month | ~3% |
@@ -241,6 +252,7 @@ Nothing here is tight any more. The 90-second cadence cut Durable Object time by
 | Relay or tunnel unreachable (home line offline, DNS) | Same as an outage: last-known, then unavailable | Recorded like any upstream failure (`upstream 502` / connection error), same backoff. Recovery steps are in `server/relay/README.md`; a `401` there means the Worker's `RELAY_KEY` and the relay's key disagree. |
 | Upstream 429 | Some stations a few seconds older | The cycle stops sending at the first 429; the rest are stalest next time. |
 | Poller alarm chain stops | Times age into "last known" | The cron watchdog re-arms it within a minute. |
+| `poll.at` hours old overnight | Nothing: cards show *service has ended — first train ~05:xx* from the timetable | By design. The poller makes no calls between 01:15 and 04:45, so the last write of the night is the one before the window. |
 | Durable Object evicted | Nothing | Readings reload from R2, health from storage; a code that already has a reading counts as tried, so the document stays "complete" (no fast-polling burst). |
 | Phone offline | "Offline" notice; last-known times keep counting down; everything else works from cache | No requests while offline; immediate poll on `online`. |
 | Phone flaky | Last-known times keep counting down | Retries at the normal cadence. |

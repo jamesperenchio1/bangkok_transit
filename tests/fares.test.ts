@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import faresJson from "@/data/fares.json";
 import { stations } from "@/data/stations";
 import rulesJson from "@/data/fare-rules.json";
-import { computeFare, fareFor, pairKey, ruleActive, type FareData, type FareRule } from "@/lib/fares";
+import { newFare, computeFare, fareFor, pairKey, ruleActive, type FareData, type FareRule } from "@/lib/fares";
 import { findPath } from "@/lib/transit-graph";
 
 const rules = rulesJson.rules as FareRule[];
@@ -238,5 +238,12 @@ describe("computeFare", () => {
     expect(fareAt(null, data)).toBeNull();
     expect(fareAt(path("CEN", "E1"), null)).toBeNull();
     expect(fareAt(path("N8", "BL28"), data)).toBeNull(); // Mo Chit -> Chatuchak Park is a walk
+  });
+});
+
+describe("newFare", () => {
+  it("counts Gold as its own ticket although it shares the BTS table", () => {
+    expect(newFare("silom", "gold")).toBe(true);
+    expect(newFare("silom", "sukhumvit")).toBe(false);
   });
 });

@@ -77,14 +77,11 @@ export interface PollReport {
   /** Stations that didn't, with why: an HTTP status, "timeout", "deadline", "skipped", ... */
   failed: Record<string, string>;
   /**
-   * How long until the next poll, so clients can tell a slower cadence apart
-   * from a stalled one. Overnight the poller polls every 5 minutes by design,
-   * and a 90s freshness rule would then mark every card "last known" for
-   * most of the night. Optional: older documents don't carry it.
+   * How often any one station gets a new reading, so clients can tell a slow
+   * cadence apart from a stalled feed. Optional: older documents don't carry
+   * it. There is no overnight variant any more - the poller stops at night.
    */
   everyMs?: number;
-  /** True while the poller is in its overnight quiet window. */
-  quiet?: boolean;
 }
 
 /**

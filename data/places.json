@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-26T16:26:17.080Z",
+  "generatedAt": "2026-12-18T15:58:47.617Z",
   "source": "OpenStreetMap contributors (Overpass API, ODbL 1.0) plus OSM Nominatim lookups for curated entries",
   "places": [
     {
@@ -198,7 +198,7 @@
     },
     {
       "id": "osm-way-157482067",
-      "name": "Central World",
+      "name": "Central world",
       "kind": "mall",
       "lat": 13.7465211,
       "lon": 100.5390066,
@@ -3881,6 +3881,508 @@
       "lon": 100.5096209,
       "stationCode": "BL34",
       "meters": 789
+    },
+    {
+      "id": "osm-node-7688192227",
+      "name": "Phaet Panya Hospital",
+      "nameTh": "โรงพยาบาลแพทย์ปัญญา",
+      "kind": "hospital",
+      "lat": 13.7438623,
+      "lon": 100.6074137,
+      "stationCode": "A04",
+      "meters": 802
+    },
+    {
+      "id": "osm-way-485326156",
+      "name": "Vibharam Pakkred Hospital",
+      "nameTh": "โรงพยาบาลวิภารามปากเกร็ด",
+      "kind": "hospital",
+      "lat": 13.9081828,
+      "lon": 100.4983431,
+      "stationCode": "PK06",
+      "meters": 804
+    },
+    {
+      "id": "osm-node-7856667647",
+      "name": "Mittraphap Hospital",
+      "nameTh": "โรงพยาบาลมิตรภาพ",
+      "kind": "hospital",
+      "lat": 13.7284992,
+      "lon": 100.4945505,
+      "stationCode": "S8",
+      "meters": 821
+    },
+    {
+      "id": "osm-way-870421058",
+      "name": "King Mongkut's University of Technology North Bangkok",
+      "nameTh": "มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ",
+      "kind": "university",
+      "lat": 13.82156,
+      "lon": 100.5140832,
+      "stationCode": "PP14",
+      "meters": 1636
+    },
+    {
+      "id": "osm-way-485325764",
+      "name": "Krungthai General Hospital",
+      "nameTh": "โรงพยาบาลกรุงไทย",
+      "kind": "hospital",
+      "lat": 13.9130933,
+      "lon": 100.5092336,
+      "stationCode": "PK06",
+      "meters": 865
+    },
+    {
+      "id": "osm-node-7856667637",
+      "name": "Siam Hospital",
+      "nameTh": "โรงพยาบาลสยาม",
+      "kind": "hospital",
+      "lat": 13.8022151,
+      "lon": 100.596123,
+      "stationCode": "YL03",
+      "meters": 880
+    },
+    {
+      "id": "osm-way-25829192",
+      "name": "Samitivej Sukhumvit Hospital",
+      "nameTh": "โรงพยาบาลสมิติเวช สุขุมวิท",
+      "kind": "hospital",
+      "lat": 13.7348983,
+      "lon": 100.5764713,
+      "stationCode": "E5",
+      "meters": 885
+    },
+    {
+      "id": "osm-way-1434648444",
+      "name": "Department of Corrections Hospital",
+      "nameTh": "ทัณฑสถานโรงพยาบาลราชทัณฑ์",
+      "kind": "hospital",
+      "lat": 13.8496979,
+      "lon": 100.5534927,
+      "stationCode": "RD07",
+      "meters": 888
+    },
+    {
+      "id": "osm-node-7856667480",
+      "name": "Mueang Samut Hospital",
+      "nameTh": "โรงพยาบาลเมืองสมุทร",
+      "kind": "hospital",
+      "lat": 13.5950504,
+      "lon": 100.601128,
+      "stationCode": "E19",
+      "meters": 895
+    },
+    {
+      "id": "osm-way-946918104",
+      "name": "Pathumvech Hospital",
+      "nameTh": "โรงพยาบาลปทุมเวช",
+      "kind": "hospital",
+      "lat": 13.988585,
+      "lon": 100.6104284,
+      "stationCode": "RD13",
+      "meters": 901
+    },
+    {
+      "id": "osm-node-11675957770",
+      "name": "บ้านจุ๋ม กทม",
+      "kind": "attraction",
+      "lat": 13.8403379,
+      "lon": 100.6267537,
+      "stationCode": "PK20",
+      "meters": 1735
+    },
+    {
+      "id": "osm-node-4999107124",
+      "name": "Paolo Memorial Hospital Samutprakan",
+      "nameTh": "โรงพยาบาล เปาโล เมโมเรี่ยล",
+      "kind": "hospital",
+      "lat": 13.5983927,
+      "lon": 100.6146528,
+      "stationCode": "E20",
+      "meters": 937
+    },
+    {
+      "id": "osm-way-484971208",
+      "name": "Phaya Thai Hospital Navamin",
+      "nameTh": "โรงพยาบาลพญาไท นวมินทร์",
+      "kind": "hospital",
+      "lat": 13.8254686,
+      "lon": 100.657498,
+      "stationCode": "PK24",
+      "meters": 1423
+    },
+    {
+      "id": "osm-node-5679154233",
+      "name": "Serene Hospital",
+      "kind": "hospital",
+      "lat": 13.7404216,
+      "lon": 100.6536188,
+      "stationCode": "A05",
+      "meters": 953
+    },
+    {
+      "id": "osm-way-342522015",
+      "name": "Asiatique Sky Ferris Wheel",
+      "kind": "attraction",
+      "lat": 13.7051192,
+      "lon": 100.5033698,
+      "stationCode": "S7",
+      "meters": 1753
+    },
+    {
+      "id": "osm-node-11675957870",
+      "name": "บ้าน อ.เอ.  129  นนทบุรี",
+      "kind": "attraction",
+      "lat": 13.8557542,
+      "lon": 100.4722062,
+      "stationCode": "PP07",
+      "meters": 1763
+    },
+    {
+      "id": "osm-node-6031151086",
+      "name": "Udomsuk Walk",
+      "kind": "attraction",
+      "lat": 13.6784581,
+      "lon": 100.6297408,
+      "stationCode": "YL16",
+      "meters": 1786
+    },
+    {
+      "id": "osm-way-1369201067",
+      "name": "Veterans General Hospital",
+      "nameTh": "โรงพยาบาล​ทหารผ่านศึก​",
+      "kind": "hospital",
+      "lat": 13.7725788,
+      "lon": 100.5514026,
+      "stationCode": "N4",
+      "meters": 1004
+    },
+    {
+      "id": "osm-way-272256531",
+      "name": "Chaophya Hospital",
+      "kind": "hospital",
+      "lat": 13.7802789,
+      "lon": 100.470588,
+      "stationCode": "RD02",
+      "meters": 1503
+    },
+    {
+      "id": "osm-way-323690971",
+      "name": "Camillian Hospital",
+      "nameTh": "โรงพยาบาลคามิลเลียน",
+      "kind": "hospital",
+      "lat": 13.7391614,
+      "lon": 100.5835244,
+      "stationCode": "E6",
+      "meters": 1745
+    },
+    {
+      "id": "osm-way-200109293",
+      "name": "Pak Kret Hospital",
+      "nameTh": "โรงพยาบาลปากเกร็ด",
+      "kind": "hospital",
+      "lat": 13.9121504,
+      "lon": 100.4982339,
+      "stationCode": "PK06",
+      "meters": 1026
+    },
+    {
+      "id": "osm-node-7125483685",
+      "name": "pétanque",
+      "kind": "attraction",
+      "lat": 13.8003294,
+      "lon": 100.6917197,
+      "stationCode": "PK27",
+      "meters": 1828
+    },
+    {
+      "id": "osm-node-5248196522",
+      "name": "Night market",
+      "kind": "attraction",
+      "lat": 13.7803335,
+      "lon": 100.4259239,
+      "stationCode": "RD03",
+      "meters": 1828
+    },
+    {
+      "id": "osm-node-7856667639",
+      "name": "Burachat Chaiyakon Hospital",
+      "nameTh": "โรงพยาบาลบุรฉัตรไชยากร",
+      "kind": "hospital",
+      "lat": 13.7520786,
+      "lon": 100.5516493,
+      "stationCode": "A03",
+      "meters": 1041
+    },
+    {
+      "id": "osm-node-9751175395",
+      "name": "Bangna Hospital",
+      "kind": "hospital",
+      "lat": 13.6669429,
+      "lon": 100.635481,
+      "stationCode": "YL17",
+      "meters": 1042
+    },
+    {
+      "id": "osm-way-164007674",
+      "name": "Thonburi Bumrungmuang Hospital",
+      "nameTh": "โรงพยาบาลธนบุรีบำรุงเมือง",
+      "kind": "hospital",
+      "lat": 13.7504785,
+      "lon": 100.5145403,
+      "stationCode": "BL12",
+      "meters": 1045
+    },
+    {
+      "id": "osm-way-199925703",
+      "name": "Jurassic World: The Experience Bangkok",
+      "kind": "attraction",
+      "lat": 13.7042202,
+      "lon": 100.5020455,
+      "stationCode": "S7",
+      "meters": 1854
+    },
+    {
+      "id": "osm-way-1472142288",
+      "name": "Theptarin Hospital",
+      "nameTh": "โรงพยาบาล​เทพธารินทร์",
+      "kind": "hospital",
+      "lat": 13.7143295,
+      "lon": 100.5769495,
+      "stationCode": "E7",
+      "meters": 1064
+    },
+    {
+      "id": "osm-way-182520334",
+      "name": "Tower of David",
+      "kind": "attraction",
+      "lat": 13.7542234,
+      "lon": 100.6279938,
+      "stationCode": "YL10",
+      "meters": 1864
+    },
+    {
+      "id": "osm-way-1469039648",
+      "name": "Hatch Dome",
+      "kind": "attraction",
+      "lat": 13.7041396,
+      "lon": 100.5014293,
+      "stationCode": "S7",
+      "meters": 1867
+    },
+    {
+      "id": "osm-way-347571185",
+      "name": "Suan Sunandha Rajabhat University",
+      "nameTh": "มหาวิทยาลัยราชภัฏสวนสุนันทา",
+      "kind": "university",
+      "lat": 13.7753986,
+      "lon": 100.5083453,
+      "stationCode": "BL35",
+      "meters": 1870
+    },
+    {
+      "id": "osm-way-1469039649",
+      "name": "SkyFlyers",
+      "kind": "attraction",
+      "lat": 13.7038228,
+      "lon": 100.5017762,
+      "stationCode": "S7",
+      "meters": 1900
+    },
+    {
+      "id": "osm-way-304838059",
+      "name": "Ban Phra Athit",
+      "nameTh": "บ้านพระอาทิตย์",
+      "kind": "attraction",
+      "lat": 13.7626957,
+      "lon": 100.4948366,
+      "stationCode": "BL11",
+      "meters": 1917
+    },
+    {
+      "id": "osm-way-1336673649",
+      "name": "Samut Prakan Hospital",
+      "nameTh": "โรงพยาบาลสมุทรปราการ",
+      "kind": "hospital",
+      "lat": 13.5846429,
+      "lon": 100.5974724,
+      "stationCode": "E21",
+      "meters": 1141
+    },
+    {
+      "id": "osm-way-775451466",
+      "name": "Rajamangala University of Technology Suvarnabhumi Nonthaburi South Campus",
+      "nameTh": "มหาวิทยาลัยเทคโนโลยีราชมงคลสุวรรณภูมิ ศูนย์นนทบุรี เขตใต้",
+      "kind": "university",
+      "lat": 13.8590097,
+      "lon": 100.4807187,
+      "stationCode": "PP08",
+      "meters": 1259
+    },
+    {
+      "id": "osm-way-156691292",
+      "name": "โรงพยาบาลเกษมราษฎร์ ประชาชื่น",
+      "kind": "hospital",
+      "lat": 13.8318854,
+      "lon": 100.5386866,
+      "stationCode": "RD01",
+      "meters": 1184
+    },
+    {
+      "id": "osm-way-402895256",
+      "name": "Bangkok Hospital",
+      "nameTh": "โรงพยาบาลกรุงเทพ",
+      "kind": "hospital",
+      "lat": 13.749195,
+      "lon": 100.5832663,
+      "stationCode": "A04",
+      "meters": 1938
+    },
+    {
+      "id": "osm-way-946921280",
+      "name": "Prachathipat Hospital",
+      "nameTh": "โรงพยาบาลประชาธิปัตย์",
+      "kind": "hospital",
+      "lat": 13.9853843,
+      "lon": 100.6128588,
+      "stationCode": "RD13",
+      "meters": 1270
+    },
+    {
+      "id": "osm-way-910045624",
+      "name": "Rajamangala University of Technology Thanyaburi Rangsit Campus",
+      "nameTh": "มหาวิทยาลัยเทคโนโลยีราชมงคลธัญบุรี ศูนย์รังสิต",
+      "kind": "university",
+      "lat": 13.9754682,
+      "lon": 100.6140041,
+      "stationCode": "RD12",
+      "meters": 1411
+    },
+    {
+      "id": "osm-way-1501742286",
+      "name": "มหาวิทยาลัยมหิดล (เชิงสะพานสมเด็จพระปิ่นเกล้า)",
+      "kind": "university",
+      "lat": 13.7641498,
+      "lon": 100.4904527,
+      "stationCode": "BL36",
+      "meters": 1575
+    },
+    {
+      "id": "osm-node-10216759749",
+      "name": "Synphaet Hospital Lamlukka",
+      "kind": "hospital",
+      "lat": 13.931241,
+      "lon": 100.6606459,
+      "stationCode": "N24",
+      "meters": 1518
+    },
+    {
+      "id": "osm-node-4270497798",
+      "name": "Bang Kruai Hospital",
+      "nameTh": "โรงพยาบาลบางกรวย",
+      "kind": "hospital",
+      "lat": 13.8050132,
+      "lon": 100.4722226,
+      "stationCode": "RD02",
+      "meters": 1530
+    },
+    {
+      "id": "osm-way-1574419602",
+      "name": "Rajamangala University of Technology Phra Nakhon Chotivet Campus",
+      "nameTh": "มหาวิทยาลัยเทคโนโลยีราชมงคลพระนคร ศูนย์โชติเวช",
+      "kind": "university",
+      "lat": 13.7722015,
+      "lon": 100.5026766,
+      "stationCode": "BL35",
+      "meters": 1641
+    },
+    {
+      "id": "osm-way-329917330",
+      "name": "Piyavate Hospital",
+      "nameTh": "โรงพยาบาลปิยะเวท",
+      "kind": "hospital",
+      "lat": 13.7534185,
+      "lon": 100.5801179,
+      "stationCode": "BL21",
+      "meters": 1662
+    },
+    {
+      "id": "osm-way-413812539",
+      "name": "Stanford International University",
+      "nameTh": "มหาวิทยาลัยนานาชาติแสตมฟอร์ด",
+      "kind": "university",
+      "lat": 13.7352518,
+      "lon": 100.6615139,
+      "stationCode": "A05",
+      "meters": 1793
+    },
+    {
+      "id": "osm-way-182520330",
+      "name": "Assumption University Hua Mak Campus",
+      "nameTh": "มหาวิทยาลัยอัสสัมชัญ",
+      "kind": "university",
+      "lat": 13.7532314,
+      "lon": 100.628145,
+      "stationCode": "YL10",
+      "meters": 1826
+    },
+    {
+      "id": "osm-way-946941118",
+      "name": "PatRangsit Hospital",
+      "nameTh": "โรงพยาบาลแพทย์รังสิต",
+      "kind": "hospital",
+      "lat": 13.9634154,
+      "lon": 100.6215096,
+      "stationCode": "RD12",
+      "meters": 1775
+    },
+    {
+      "id": "osm-way-1282009158",
+      "name": "Karuna Phithak Hospital",
+      "nameTh": "โรงพยาบาลกรุณาพิทักษ์",
+      "kind": "hospital",
+      "lat": 13.7087473,
+      "lon": 100.5451179,
+      "stationCode": "BL17",
+      "meters": 1792
+    },
+    {
+      "id": "osm-node-7856667476",
+      "name": "Mueang Samut Pu Chao Saming Phrai Hospital",
+      "nameTh": "โรงพยาบาลเมืองสมุทรปู่เจ้าสมิงพราย",
+      "kind": "hospital",
+      "lat": 13.6466072,
+      "lon": 100.578348,
+      "stationCode": "E16",
+      "meters": 1805
+    },
+    {
+      "id": "osm-node-7662726070",
+      "name": "โรงพยาบาลบางนากรุงเทพมหานคร",
+      "kind": "hospital",
+      "lat": 13.6797164,
+      "lon": 100.5926741,
+      "stationCode": "E12",
+      "meters": 1824
+    },
+    {
+      "id": "osm-way-1491851992",
+      "name": "Rajavithi 2 Hospital (Rangsit)",
+      "nameTh": "โรงพยาบาลราชวิถี 2 (รังสิต)",
+      "kind": "hospital",
+      "lat": 13.9754011,
+      "lon": 100.6202787,
+      "stationCode": "RD12",
+      "meters": 1926
+    },
+    {
+      "id": "osm-way-946916178",
+      "name": "โรงพยาบาลเปาโล รังสิต",
+      "kind": "hospital",
+      "lat": 13.9858484,
+      "lon": 100.6196841,
+      "stationCode": "RD13",
+      "meters": 1944
     }
   ]
 }

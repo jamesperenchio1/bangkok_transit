@@ -1,6 +1,7 @@
 import type { Arrivals } from "./bts";
 import { upcomingTrains } from "./format-eta";
 import { getService, minutesUntilLast, scheduledWaitMinutes, serviceStatus, type ServiceStatus } from "./service-hours";
+import type { LineKey, Station } from "@/data/stations";
 import type { PathResult } from "./transit-graph";
 
 /**
@@ -27,6 +28,48 @@ export interface TripTiming {
    * not-started/ended message already explains why).
    */
   lastTrainRisk: boolean;
+  /** Door to door: walk to the station, wait, ride and change, walk at the far end. */
+  totalMinutes: number;
+  /** Every boarding the rider could not make, not just the first. */
+  warnings: ServiceWarning[];
+}
+
+export interface ServiceWarning {
+  /** "closed": not running now. "lastTrain": running now, gone before the rider gets there. */
+  kind: "ended" | "notStarted" | "lastTrain";
+  line: LineKey;
+  station: Station;
+  first: string;
+  last: string;
+}
+
+export interface TripWalks {
+  accessMinutes?: number;
+  egressMinutes?: number;
+}
+
+/**
+ * Check each boarding at the time the rider would reach it. A trip that starts
+ * on a line still running can end on one that has shut.
+ */
+function serviceWarnings(path: PathResult, offsetMinutes: number, now: number | Date): ServiceWarning[] {
+  const out: ServiceWarning[] = [];
+  path.legs.forEach((leg, i) => {
+    const next = path.legs[i + 1];
+    if (!leg.boardToward || !next?.line) return;
+    const line = next.line;
+    const timetable = getService(line);
+    if (!timetable) return;
+    // Minutes until the rider is on that platform.
+    const lead = offsetMinutes + (leg.atMinutes ?? 0);
+    const then = serviceStatus(line, new Date(now).getTime() + lead * 60_000);
+    const untilLast = minutesUntilLast(line, now);
+    // Running now but gone by then is its own warning; a line that opens on the way is none.
+    const missed = serviceStatus(line, now) === "running" && untilLast !== null && untilLast < lead;
+    const kind = missed ? "lastTrain" : then === "running" ? null : then;
+    if (kind) out.push({ kind, line, station: leg.station, first: timetable.first, last: timetable.last });
+  });
+  return out;
 }
 
 /** The first ride leg is the one whose wait matters: changes already carry the router's change penalty. */
@@ -43,7 +86,10 @@ export function tripTiming(
   path: PathResult,
   arrivals: Arrivals | null,
   now: number | Date = Date.now(),
+  walks: TripWalks = {},
 ): TripTiming {
+  const access = walks.accessMinutes ?? 0;
+  const egress = walks.egressMinutes ?? 0;
   const leg = firstRideLeg(path);
   if (!leg || !leg.line) {
     return {
@@ -54,6 +100,8 @@ export function tripTiming(
       firstTrain: null,
       lastTrain: null,
       lastTrainRisk: false,
+      totalMinutes: Math.round(path.minutes + access + egress),
+      warnings: [],
     };
   }
 
@@ -64,9 +112,12 @@ export function tripTiming(
   if (arrivals && arrivals.service_active && leg.boardToward) {
     const platform = arrivals.platforms.find((p) => p.direction_key === leg.boardToward?.code);
     if (platform) {
-      const next = upcomingTrains(platform.trains, arrivals.timestamp, typeof now === "number" ? now : now.getTime())[0];
+      // The first train the rider can actually reach on foot.
+      const next = upcomingTrains(platform.trains, arrivals.timestamp, typeof now === "number" ? now : now.getTime()).find(
+        ({ left }) => left !== null && left >= access,
+      );
       if (next?.left !== null && next?.left !== undefined) {
-        waitMinutes = Math.max(0, next.left);
+        waitMinutes = Math.max(0, next.left - access);
         waitLive = true;
       }
     }
@@ -88,5 +139,7 @@ export function tripTiming(
     firstTrain: timetable?.first ?? null,
     lastTrain: timetable?.last ?? null,
     lastTrainRisk,
+    totalMinutes: Math.round(access + (waitMinutes ?? 0) + path.minutes + egress),
+    warnings: serviceWarnings(path, access + (waitMinutes ?? 0), now),
   };
 }

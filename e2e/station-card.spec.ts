@@ -8,6 +8,7 @@ import {
   failArrivals,
   forgiveNetworkErrors,
   liveDocument,
+  MIDDAY,
   openStationCard,
   serveArrivals,
   test,
@@ -92,7 +93,8 @@ test.describe("station card states", () => {
   });
 
   test("source down with nothing held: names the outage", async ({ page }) => {
-    await serveArrivals(page, downDocument);
+    await page.clock.install({ time: MIDDAY });
+    await serveArrivals(page, () => downDocument(MIDDAY.getTime()));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
     await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
@@ -120,6 +122,7 @@ test.describe("station card states", () => {
   });
 
   test("unreachable server before any data: says times are unavailable, not blank", async ({ page, problems }) => {
+    await page.clock.install({ time: MIDDAY });
     await failArrivals(page);
     await page.goto("/");
     const card = await openStationCard(page, "siam");
@@ -177,7 +180,7 @@ test.describe("station card states", () => {
     await page.goto("/v2");
     await page.getByRole("button", { name: /Search stations|ค้นหา/ }).click();
     await page.getByRole("combobox").fill("Yaek Kor Por Aor");
-    await page.getByRole("option").first().click();
+    await page.getByRole("button", { name: /map and live times/ }).click();
     const sheet = page.getByRole("dialog", { name: /Yaek Kor Por Aor/ });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText(/^Exits:$/)).toBeVisible();

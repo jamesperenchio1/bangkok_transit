@@ -1,3 +1,4 @@
+import { LINE_NAMES, LINE_NAMES_TH } from "./line-colors";
 import type { LineKey } from "@/data/stations";
 import type { PathResult } from "@/lib/transit-graph";
 
@@ -85,6 +86,16 @@ const SYSTEM_OF: Record<LineKey, string> = {
   yellow: "yellow",
   pink: "pink",
 };
+
+/**
+ * Gold shares the BTS fare table but sells its own ticket.
+ */
+const ticketOf = (line: LineKey) => (line === "gold" ? "gold" : SYSTEM_OF[line]);
+
+/** Whether changing between these lines means a new fare (tap out, tap in). */
+export function newFare(from: LineKey, to: LineKey): boolean {
+  return ticketOf(from) !== ticketOf(to);
+}
 
 export interface FareSegment {
   system: string;
@@ -182,10 +193,13 @@ export function computeFare(path: PathResult | null, data: FareData | null, now:
     const base = table && priced ? fareFor(table, run.from, run.to, run.stops) : null;
     // Never below zero, and never a discount on a ride we couldn't price.
     const discount = base === null ? 0 : Math.min(run.discount, base);
+    // The Gold Line is priced from the BTS table but is its own ticket: calling
+    // it "BTS" makes the breakdown read as the same fare charged twice.
+    const gold = run.lines.size === 1 && run.lines.has("gold");
     return {
       system: run.system,
-      name: table?.name ?? run.system,
-      nameTh: table?.nameTh ?? run.system,
+      name: gold ? LINE_NAMES.gold : (table?.name ?? run.system),
+      nameTh: gold ? LINE_NAMES_TH.gold : (table?.nameTh ?? run.system),
       stops: run.stops,
       fare: base === null ? null : base - discount,
       discount,

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import type { Station } from "@/data/stations";
 import { startArrivalsPolling } from "@/lib/arrivals-store";
-import { arrivalView } from "@/lib/arrivals-view";
+import { arrivalView, stationServicePhase } from "@/lib/arrivals-view";
 import { clockOf, directionLabel, minutesLabel, updatedAgoLabel } from "@/lib/format-eta";
 import { useT } from "@/lib/i18n";
 // The published timetable, used when there is no live reading to describe.
@@ -49,11 +49,26 @@ export function StationArrivals({ station }: { station: Station }) {
   const heading = <h2 className="mt-8 text-xl font-semibold">{t.liveArrivals}</h2>;
 
   if (!data) {
+    // Nothing to show yet, or nothing recent enough. Overnight the timetable
+    // answers: the poller stops between 01:15 and 04:45, so "unavailable"
+    // would blame a feed that is simply not being asked.
+    const phase = stationServicePhase(station.lines.map((line) => line.line), now);
+    const asleep = phase.status === "running" ? null : phase.first;
     return (
       <section>
         {heading}
         <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-          {!settled ? t.checkingTimes : offline ? t.offlineTimes : upstreamDown ? t.sourceDown : t.timesUnavailable}
+          {!settled
+            ? t.checkingTimes
+            : asleep
+              ? phase.status === "ended"
+                ? t.serviceEnded(asleep)
+                : t.serviceNotStarted(asleep)
+              : offline
+                ? t.offlineTimes
+                : upstreamDown
+                  ? t.sourceDown
+                  : t.timesUnavailable}
         </p>
         {scheduled ? (
           <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{scheduled}</p>

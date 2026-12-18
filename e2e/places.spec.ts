@@ -29,7 +29,7 @@ test.describe("place search", () => {
     problems.splice(0, problems.length, ...kept);
   });
 
-  test("finds a mall, shows its nearest station, and routes to it", async ({ page }) => {
+  test("finds a mall next door and says to walk", async ({ page }) => {
     await servePlaces(page, [paragon]);
     await page.goto("/");
     await mapReady(page);
@@ -40,11 +40,10 @@ test.describe("place search", () => {
     await expect(option).toBeVisible();
     await option.click();
 
-    const card = page.locator(".maplibregl-popup");
-    await expect(card.getByText("Siam Paragon")).toBeVisible();
-    await expect(card.getByText(/Nearest station/)).toContainText("Siam");
-    await card.getByRole("button", { name: /Set .* as destination/ }).click();
+    // The rider is standing beside it: no train, just the walk.
+    await expect(page.getByText(/no train needed/)).toBeVisible();
     await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe("CEN");
+    await expect(page.getByRole("dialog", { name: /Route from/ })).toHaveCount(0);
   });
 
   test("picks the station that gets there soonest, and walks the rest", async ({ page }) => {
@@ -56,14 +55,8 @@ test.describe("place search", () => {
     await mapReady(page);
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("central");
-    await page.getByRole("option", { name: /Central World/ }).click();
+    await page.getByRole("option", { name: /central world/i }).click();
 
-    const card = page.locator(".maplibregl-popup");
-    const stationLine = card.locator("p").filter({ hasText: /Station:/ });
-    await expect(stationLine).toContainText("Station");
-    await expect(stationLine).toContainText("Siam");
-
-    await card.getByRole("button", { name: /Set .* as destination/ }).click();
     await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe("CEN");
 
     // The ride's last station is Siam; the trip ends at the place, so the
@@ -72,7 +65,7 @@ test.describe("place search", () => {
     await expect(sheet.getByText("Central World").first()).toBeVisible();
     // Two walks can match: a walking transfer between stations and the final
     // walk to the place. The final walk is rendered last.
-    await expect(sheet.getByText(/Walk \d+ m from the previous station/).last()).toBeVisible();
+    await expect(sheet.getByText(/Walk \d+ m · about/).last()).toBeVisible();
   });
 
   test("can be switched off: no request is made", async ({ page }) => {
@@ -90,7 +83,7 @@ test.describe("place search", () => {
     // A nonsense query keeps this about the switch, not about whether the
     // bundled place index happens to know Siam Paragon.
     await page.getByRole("combobox").fill("zzzz-no-such-place");
-    await expect(page.getByText("No stations found.").first()).toBeVisible();
+    await expect(page.getByText("Nothing found. Try another name.").first()).toBeVisible();
     expect(calls).toBe(0);
   });
 
@@ -98,8 +91,9 @@ test.describe("place search", () => {
     await page.route("https://places.googleapis.com/**", (route) => route.abort());
     await page.goto("/");
     await page.getByRole("button", { name: "Search stations" }).click();
-    await page.getByRole("combobox").fill("siam");
-    await expect(page.getByRole("option", { name: /Siam/ }).first()).toBeVisible();
+    // A query the bundled place index cannot answer, so the online lookup
+    // (which is skipped when the bundle already fills the results) is made.
+    await page.getByRole("combobox").fill("zzzz-no-such-place");
     await expect(page.getByText(/Place search unavailable/)).toBeVisible();
     // The browser logs the aborted request itself; that is the scenario.
     forgiveNetworkErrors(problems);

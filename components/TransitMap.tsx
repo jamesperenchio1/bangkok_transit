@@ -15,12 +15,16 @@ import {
 } from "@/lib/line-geometry";
 import {
   ENDPOINT_COLOR,
-  FOCUS_PADDING,
   FOCUS_ZOOM_CAP,
   FOCUS_ZOOM_FLOOR,
+  cardRoom,
+  focusPadding,
+  focusShiftPx,
+  panToReveal,
+  STATION_HIT_PAD,
+  type RoutePart,
   LOCATE_ZOOM,
   MARKER_FACTOR,
-  PLACE_ZOOM,
   lineKeys,
   lineTracks,
   routeBounds,
@@ -33,12 +37,14 @@ import { markMapPainted } from "@/lib/map-ready";
 import type { GeoPosition } from "@/lib/use-geolocation";
 import type { PathOptions, PathResult } from "@/lib/transit-graph";
 import type { FinalWalk } from "@/lib/place-station";
-import { PlaceCard, StationCard } from "@/components/map-cards";
+import { StationCard } from "@/components/map-cards";
 import type { Place } from "@/lib/google-places";
 import { applyTrainStyle, startLiveTrainsWhenIdle } from "@/components/live-trains-layer";
 import { routeHops } from "@/lib/live-trains";
 import { LINE_COLORS } from "@/lib/line-colors";
 import { useLangStore, useT, type Lang } from "@/lib/i18n";
+import { CARD_LINGER_MS, easeOut, ROUTE_DRAW_MS } from "@/lib/motion";
+import { revealParts } from "@/lib/route-reveal";
 import { motionDuration, useSettingsStore } from "@/lib/settings-store";
 import { isDarkTheme, mapPalette, mapStyleUrl, resolveDarkTheme, systemPrefersDark } from "@/lib/map-style";
 
@@ -174,8 +180,7 @@ export interface TransitMapProps {
   /** Set (e.g. from a search result) to fly the map to a station on demand. */
   focusStation: Station | null;
   /** Set (from a place search result) to show a place and its nearest station. */
-  focusPlace: Place | null;
-  /** Whether the route sheet covers the bottom of the screen (up to 70vh). */
+  /** Whether the route sheet covers the bottom of the screen (up to 60vh). */
   sheetOpen: boolean;
   /** Called once, after the first style load and initial fit. */
   onLoad?: () => void;
@@ -186,6 +191,14 @@ const LINES_LAYER = "transit-lines-layer";
 const ROUTE_SOURCE = "highlighted-route";
 const ROUTE_LAYER = "highlighted-route-layer";
 const ROUTE_WALK_LAYER = "highlighted-route-walk-layer";
+/** Pixels from one walking dot to the next. */
+const WALK_DOT_SPACING_PX = 8;
+/**
+ * MapLibre measures dash gaps in multiples of the line's own width, so two
+ * layers of different widths need different numbers to keep the same pixel
+ * spacing; otherwise the white halo dots drift away from the dark ones.
+ */
+const walkDashes = (widthPx: number): [number, number] => [0, WALK_DOT_SPACING_PX / widthPx];
 const ROUTE_WALK_HALO_LAYER = "highlighted-route-walk-halo-layer";
 const TRIP_END_SOURCE = "trip-end";
 const TRIP_END_HALO_LAYER = "trip-end-halo-layer";
@@ -194,6 +207,8 @@ const TRIP_END_LABEL_LAYER = "trip-end-label-layer";
 const STATIONS_SOURCE = "stations";
 const STATIONS_HIT_LAYER = "stations-hit-layer";
 const STATIONS_LAYER = "stations-layer";
+const SELECTED_SOURCE = "station-selected";
+const SELECTED_LAYER = "station-selected-layer";
 const STATIONS_LABEL_LAYER = "stations-label-layer";
 const DEST_RING_ICON = "destination-ring-icon";
 const DEST_RING_LAYER = "destination-ring-layer";
@@ -226,14 +241,20 @@ function routeGeoJSON(
   segmentsByLine: LineSegments,
   finalWalk?: FinalWalk | null,
   firstWalk?: FinalWalk | null,
+  fraction = 1,
+  // The geometry does not change while the route draws in, so the animation
+  // computes it once and passes it back in for every frame.
+  parts: RoutePart[] = routeParts(path, segmentsByLine, finalWalk, firstWalk),
 ): GeoJSON.FeatureCollection<GeoJSON.LineString> {
   return {
     type: "FeatureCollection",
-    features: routeParts(path, segmentsByLine, finalWalk, firstWalk).map(({ line, walk, points }) => ({
-      type: "Feature" as const,
-      properties: { line, walk },
-      geometry: { type: "LineString" as const, coordinates: points.map(([lat, lon]) => [lon, lat]) },
-    })),
+    features: revealParts(parts, fraction)
+      .filter((part) => part.points.length > 1)
+      .map(({ line, walk, points }) => ({
+        type: "Feature" as const,
+        properties: { line, walk },
+        geometry: { type: "LineString" as const, coordinates: points.map(([lat, lon]) => [lon, lat]) },
+      })),
   };
 }
 
@@ -335,7 +356,6 @@ export function TransitMap({
   pathOptions,
   userPosition,
   focusStation,
-  focusPlace,
   sheetOpen,
   onLoad,
 }: TransitMapProps) {
@@ -404,9 +424,10 @@ export function TransitMap({
     startCode,
     destinationCode,
     pathOptions,
+    sheetOpen,
   });
   useEffect(() => {
-    latest.current = { onSelectStation, onStationOpen, onSetStart, onSetDestination, startCode, destinationCode, pathOptions };
+    latest.current = { onSelectStation, onStationOpen, onSetStart, onSetDestination, startCode, destinationCode, pathOptions, sheetOpen };
   });
 
   // Create the map once per mount. Like the Leaflet canvas renderer this
@@ -556,7 +577,7 @@ export function TransitMap({
         source: ROUTE_SOURCE,
         filter: ["==", ["get", "walk"], true],
         layout: { "line-cap": "round" },
-        paint: { "line-color": "#fff", "line-opacity": 0.85, "line-width": 6, "line-dasharray": [0.1, 1.6] },
+        paint: { "line-color": "#fff", "line-opacity": 0.85, "line-width": 6, "line-dasharray": walkDashes(6) },
       });
       map.addLayer({
         id: ROUTE_WALK_LAYER,
@@ -564,7 +585,7 @@ export function TransitMap({
         source: ROUTE_SOURCE,
         filter: ["==", ["get", "walk"], true],
         layout: { "line-cap": "round" },
-        paint: { "line-color": palette.routeWalk, "line-width": 4, "line-dasharray": [0.1, 1.6] },
+        paint: { "line-color": palette.routeWalk, "line-width": 4, "line-dasharray": walkDashes(4) },
       });
 
       map.addSource(STATIONS_SOURCE, {
@@ -596,7 +617,7 @@ export function TransitMap({
         type: "circle",
         source: STATIONS_SOURCE,
         paint: {
-          "circle-radius": ["+", ["get", "radius"], 12],
+          "circle-radius": ["+", ["get", "radius"], STATION_HIT_PAD],
           "circle-opacity": 0,
         },
       });
@@ -612,6 +633,22 @@ export function TransitMap({
           "circle-opacity": ["get", "fillOpacity"],
           "circle-stroke-color": ["case", ["get", "dimmed"], palette.dimmedStationStroke, ["get", "strokeColor"]],
           "circle-stroke-width": ["get", "strokeWidth"],
+        },
+      });
+      // The tapped station: a ring that grows out of the dot, so it is always
+      // clear which station the open card belongs to.
+      map.addSource(SELECTED_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: SELECTED_LAYER,
+        type: "circle",
+        source: SELECTED_SOURCE,
+        paint: {
+          "circle-radius": 8,
+          "circle-radius-transition": { duration: 220, delay: 0 },
+          "circle-color": "#16a34a",
+          "circle-opacity": 0.18,
+          "circle-stroke-color": "#16a34a",
+          "circle-stroke-width": 3,
         },
       });
       // A dashed ring on the destination marker specifically, so it reads
@@ -787,14 +824,24 @@ export function TransitMap({
         // A theme switch: the train layers are gone with the old style, and
         // the data/paint effects below re-apply themselves off `styleEpoch`.
         startTrains();
+        const selected = selectedStations.get(map);
+        if (selected) setSelected(map, selected);
         setStyleEpoch((n) => n + 1);
         return;
       }
       loadedRef.current = true;
 
       map.on("click", STATIONS_HIT_LAYER, (e: maplibregl.MapLayerMouseEvent) => {
-        const code = e.features?.[0]?.properties?.code as string | undefined;
-        const station = code ? stations.find((s) => s.code === code) : undefined;
+        // Where hit areas overlap (interchanges, stacked stations) the nearest
+        // dot to the finger wins, not whichever feature the query lists first.
+        let best: { code?: string; d: number } = { d: Infinity };
+        for (const f of e.features ?? []) {
+          const g = f.geometry as GeoJSON.Point;
+          const p = map.project(g.coordinates as [number, number]);
+          const d = Math.hypot(p.x - e.point.x, p.y - e.point.y);
+          if (d < best.d) best = { code: f.properties?.code as string | undefined, d };
+        }
+        const station = best.code ? stations.find((s) => s.code === best.code) : undefined;
         if (!station) return;
         // A page that draws its own station sheet (the /v2 preview) takes the
         // tap instead of the map card. Everything else stays exactly as it was.
@@ -804,6 +851,7 @@ export function TransitMap({
         }
         latest.current.onSelectStation(station);
         openPopup(map, popupsRef, station, latest);
+        revealCard(map, popupsRef, station);
       });
       map.on(
         "mouseenter",
@@ -881,6 +929,11 @@ export function TransitMap({
 
   // Lines: grey while a route is highlighted (unless "dim" is off), width
   // from settings, and only the route's own lines when asked.
+  // A route takes over the map: a card left open would sit behind the sheet.
+  useEffect(() => {
+    if (path) popupsRef.current.forEach(({ popup }) => popup.remove());
+  }, [path]);
+
   const routeLineKeys = useMemo(() => (path ? [...new Set(path.legs.map((l) => l.line).filter(Boolean))] : []), [path]);
   const { dimLines, onlyRouteLines, lineWidth, hiddenLines: hidden } = settings;
   useEffect(() => {
@@ -947,12 +1000,12 @@ export function TransitMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    let cancelled = false;
+    let raf = 0;
     const applyWith = (segmentsByLine: LineSegments) => {
       const apply = () => {
         const source = map.getSource<maplibregl.GeoJSONSource>(ROUTE_SOURCE);
-        source?.setData(
-          path ? routeGeoJSON(path, segmentsByLine, finalWalk, firstWalk) : { type: "FeatureCollection", features: [] },
-        );
+        if (!source) return;
         const end = tripEnd(finalWalk);
         map.getSource<maplibregl.GeoJSONSource>(TRIP_END_SOURCE)?.setData(
           end
@@ -968,6 +1021,26 @@ export function TransitMap({
               }
             : { type: "FeatureCollection", features: [] },
         );
+        if (!path) {
+          source.setData({ type: "FeatureCollection", features: [] });
+          return;
+        }
+        // The route travels from origin to destination instead of appearing;
+        // reduce-motion (duration 0) and a stale effect both skip straight to the end.
+        const total = motionMs(ROUTE_DRAW_MS);
+        if (total === 0) {
+          source.setData(routeGeoJSON(path, segmentsByLine, finalWalk, firstWalk));
+          return;
+        }
+        const parts = routeParts(path, segmentsByLine, finalWalk, firstWalk);
+        const t0 = performance.now();
+        const step = (now: number) => {
+          if (cancelled) return;
+          const t = Math.min(1, (now - t0) / total);
+          source.setData(routeGeoJSON(path, segmentsByLine, finalWalk, firstWalk, easeOut(t), parts));
+          if (t < 1) raf = requestAnimationFrame(step);
+        };
+        raf = requestAnimationFrame(step);
       };
       withTransitLayers(map, loadedRef.current, apply);
     };
@@ -981,15 +1054,22 @@ export function TransitMap({
         applyWith(segmentsByLine);
       });
     }
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
   }, [path, finalWalk, firstWalk, styleEpoch]);
 
   // Keep a planned route in view: fitted to whatever part of the map the
-  // route sheet (fixed to the bottom of the screen, up to 70vh) leaves
+  // route sheet (fixed to the bottom of the screen, up to 60vh) leaves
   // uncovered, and refitted when the sheet opens or closes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !path) return;
     const apply = () => {
+      // The header and dock change with the trip: fit to the size the map has
+      // now, not the one its canvas was last drawn at.
+      map.resize();
       const rect = map.getContainer().getBoundingClientRect();
       map.fitBounds(routeBounds(path, finalWalk, firstWalk), {
         padding: routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight),
@@ -1025,10 +1105,15 @@ export function TransitMap({
       map.setLayerZoomRange(STATIONS_LABEL_LAYER, labelMinZoom, 24);
       const k = MARKER_FACTOR[markerSize];
       map.setPaintProperty(STATIONS_LAYER, "circle-radius", ["*", ["get", "radius"], k]);
-      map.setPaintProperty(STATIONS_HIT_LAYER, "circle-radius", ["+", ["*", ["get", "radius"], k], 12]);
+      map.setPaintProperty(STATIONS_HIT_LAYER, "circle-radius", ["+", ["*", ["get", "radius"], k], STATION_HIT_PAD]);
       map.setPaintProperty(ROUTE_LAYER, "line-width", routeWidth);
-      map.setPaintProperty(ROUTE_WALK_HALO_LAYER, "line-width", Math.max(5, routeWidth + 2));
-      map.setPaintProperty(ROUTE_WALK_LAYER, "line-width", Math.max(2, routeWidth - 2));
+      const walkDot = Math.max(2, routeWidth - 2);
+      const walkHalo = Math.max(5, routeWidth + 2);
+      map.setPaintProperty(ROUTE_WALK_HALO_LAYER, "line-width", walkHalo);
+      map.setPaintProperty(ROUTE_WALK_LAYER, "line-width", walkDot);
+      // Dash gaps are in line widths: keep halo and dots on the same pixel spacing.
+      map.setPaintProperty(ROUTE_WALK_HALO_LAYER, "line-dasharray", walkDashes(walkHalo));
+      map.setPaintProperty(ROUTE_WALK_LAYER, "line-dasharray", walkDashes(walkDot));
       for (const id of basemapLabelLayers) {
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", basemapLabels ? "visible" : "none");
       }
@@ -1103,7 +1188,7 @@ export function TransitMap({
     // Not while the camera is already travelling (a route fit, a station
     // pick): the next GPS fix must not cancel it.
     if (!map || !userPosition || !settings.followMe || map.isMoving()) return;
-    map.easeTo({ center: [userPosition.lon, userPosition.lat], duration: motionMs(500) });
+    map.easeTo({ center: [userPosition.lon, userPosition.lat], duration: motionMs(100) });
   }, [userPosition, settings.followMe]);
 
   // Bring a station into view on demand (a search result, "nearest station")
@@ -1120,11 +1205,19 @@ export function TransitMap({
       const otherCode = [startCode, destinationCode].find((c) => c && c !== focusStation.code);
       const other = otherCode ? stations.find((s) => s.code === otherCode) : undefined;
       // Room for the card above the marker, and for the header/pills.
-      const padding = FOCUS_PADDING;
+      // With the route sheet open, what it covers is not free map.
+      const rect = map.getContainer().getBoundingClientRect();
+      const padding = focusPadding(latest.current.sheetOpen, rect.bottom, rect.height, window.innerHeight);
       // With "zoom in" off the camera only pans (and only when the station is
       // off screen); the rider's zoom level is never changed.
       const move = focusCamera(map, focusStation, other, padding, useSettingsStore.getState().settings.autoZoom);
-      if (move) map.stop().easeTo({ ...move, duration: motionMs(600) });
+      // `offset` centres a lone station in the free part of the map, not the
+      // whole of it. A camera fitted to two stations already used `padding`
+      // for that, so shifting it again would push the northern stop off screen.
+      const lone = move && move.center[0] === focusStation.lon && move.center[1] === focusStation.lat;
+      if (move) {
+        map.stop().easeTo({ ...move, ...(lone ? { offset: [0, -focusShiftPx(padding)] as [number, number] } : {}), duration: motionMs(600) });
+      }
       // /v2 replaces the map card with the page's own sheet everywhere,
       // including a station picked from search - otherwise the preview would
       // show two different station UIs depending on how it was opened.
@@ -1134,23 +1227,6 @@ export function TransitMap({
     if (loadedRef.current) apply();
     else map.once("style.load", apply);
   }, [focusStation]);
-
-  // A place picked from search: a pin, and a card naming its nearest station
-  // with the usual Start / Destination buttons, so "go to the mall" is one tap.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !focusPlace) return;
-    const apply = () => {
-      const move = {
-        center: [focusPlace.lon, focusPlace.lat] as [number, number],
-        zoom: useSettingsStore.getState().settings.autoZoom ? Math.max(map.getZoom(), PLACE_ZOOM) : map.getZoom(),
-      };
-      map.stop().easeTo({ ...move, duration: motionMs(600) });
-      openPlacePopup(map, popupsRef, focusPlace, latest);
-    };
-    if (loadedRef.current) apply();
-    else map.once("style.load", apply);
-  }, [focusPlace]);
 
   return (
     <div className={`relative h-full w-full ${settings.zoomButtons ? "" : "[&_.maplibregl-ctrl-top-left]:hidden"}`}>
@@ -1214,6 +1290,51 @@ function focusCamera(
   return { center: [target.lon, target.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM_FLOOR) };
 }
 
+/**
+ * Bring a station dot and its freshly opened card fully on screen, panning no
+ * more than needed. The card renders a frame after it opens, so measure it
+ * then pan to fit it.
+ */
+function revealCard(map: maplibregl.Map, popups: RefObject<Map<string, { popup: maplibregl.Popup }>>, station: Station) {
+  requestAnimationFrame(() => {
+    const card = popups.current.get(station.code)?.popup.getElement();
+    if (!card) return;
+    const { width, height } = map.getCanvas().getBoundingClientRect();
+    const move = panToReveal(
+      map.project([station.lon, station.lat]),
+      { width, height },
+      cardRoom(card.getBoundingClientRect().height, POPUP_GAP_PX),
+    );
+    if (move) map.panBy([move.dx, move.dy], { duration: motionMs(350) });
+  });
+}
+
+/** MapLibre popup offset above the station dot (see openPopup). */
+const POPUP_GAP_PX = 12;
+
+const selectedStations = new WeakMap<maplibregl.Map, Station | null>();
+
+/** Ring on the tapped station, or none. The radius animates from the dot outwards. */
+function setSelected(map: maplibregl.Map, station: Station | null) {
+  // Remembered per map so a theme switch (setStyle drops our source) can put
+  // the ring back under the card that is still open.
+  selectedStations.set(map, station);
+  const source = map.getSource<maplibregl.GeoJSONSource>(SELECTED_SOURCE);
+  if (!source || !map.getLayer(SELECTED_LAYER)) return;
+  map.setPaintProperty(SELECTED_LAYER, "circle-radius-transition", { duration: motionMs(220), delay: 0 });
+  if (!station) {
+    map.setPaintProperty(SELECTED_LAYER, "circle-radius", 8);
+    source.setData({ type: "FeatureCollection", features: [] });
+    return;
+  }
+  map.setPaintProperty(SELECTED_LAYER, "circle-radius", 8);
+  source.setData({
+    type: "FeatureCollection",
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [station.lon, station.lat] } }],
+  });
+  requestAnimationFrame(() => map.getLayer(SELECTED_LAYER) && map.setPaintProperty(SELECTED_LAYER, "circle-radius", 17));
+}
+
 function openPopup(
   map: maplibregl.Map,
   popupsRef: RefObject<Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>>,
@@ -1237,7 +1358,7 @@ function openPopup(
   // whole app shifted sideways. It is focused below without scrolling, which
   // keeps the keyboard behaviour.
   const popup = new maplibregl.Popup({
-    offset: 12,
+    offset: POPUP_GAP_PX,
     maxWidth: "min(300px, calc(100vw - 24px))",
     closeButton: true,
     focusAfterOpen: false,
@@ -1260,7 +1381,9 @@ function openPopup(
     closeButton.focus({ preventScroll: true });
   }
 
+  setSelected(map, station);
   popup.on("close", () => {
+    if (popupsRef.current.get(station.code)?.popup === popup) setSelected(map, null);
     // Deferred: a close can now be triggered from inside a React effect (the
     // focus effect replacing this card), where a synchronous unmount of
     // another root is unsafe.
@@ -1280,12 +1403,13 @@ function openPopup(
           latest.current.onSetStart(s);
           // Deferred: popup.remove() unmounts this very React root, which
           // is unsafe to do synchronously from inside its own event
-          // handler while React is still flushing this click.
-          queueMicrotask(() => popup.remove());
+          // handler while React is still flushing this click. The short
+          // delay lets the button show its tick before the card goes.
+          setTimeout(() => popup.remove(), motionMs(CARD_LINGER_MS));
         }}
         onSetDestination={(s) => {
           latest.current.onSetDestination(s);
-          queueMicrotask(() => popup.remove());
+          setTimeout(() => popup.remove(), motionMs(CARD_LINGER_MS));
         }}
       />,
     );
@@ -1294,70 +1418,4 @@ function openPopup(
   render();
 }
 
-const PLACE_KEY = "__place";
 
-function openPlacePopup(
-  map: maplibregl.Map,
-  popupsRef: RefObject<Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>>,
-  place: Place,
-  latest: RefObject<{
-    onSetStart: (s: Station, place?: Place) => void;
-    onSetDestination: (s: Station, place?: Place) => void;
-    startCode: string | null;
-    destinationCode: string | null;
-    pathOptions?: PathOptions;
-  }>,
-) {
-  // One card at a time, same as station cards.
-  popupsRef.current.forEach(({ popup }) => popup.remove());
-
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const marker = new maplibregl.Marker({ color: "#dc2626" }).setLngLat([place.lon, place.lat]).addTo(map);
-  const popup = new maplibregl.Popup({
-    offset: 36,
-    maxWidth: "min(300px, calc(100vw - 24px))",
-    closeButton: true,
-    focusAfterOpen: false,
-  })
-    .setLngLat([place.lon, place.lat])
-    .setDOMContent(container)
-    .addTo(map);
-
-  const closeButton = popup.getElement()?.querySelector<HTMLElement>(".maplibregl-popup-close-button");
-  if (closeButton) {
-    closeButton.style.width = "44px";
-    closeButton.style.height = "44px";
-    closeButton.style.display = "flex";
-    closeButton.style.alignItems = "center";
-    closeButton.style.justifyContent = "center";
-    closeButton.style.padding = "0";
-    closeButton.focus({ preventScroll: true });
-  }
-
-  popup.on("close", () => {
-    marker.remove();
-    queueMicrotask(() => root.unmount());
-    if (popupsRef.current.get(PLACE_KEY)?.popup === popup) popupsRef.current.delete(PLACE_KEY);
-  });
-
-  const render = () =>
-    root.render(
-      <PlaceCard
-        place={place}
-        startCode={latest.current.startCode}
-        destinationCode={latest.current.destinationCode}
-        pathOptions={latest.current.pathOptions}
-        onSetStart={(s) => {
-          latest.current.onSetStart(s, place);
-          queueMicrotask(() => popup.remove());
-        }}
-        onSetDestination={(s) => {
-          latest.current.onSetDestination(s, place);
-          queueMicrotask(() => popup.remove());
-        }}
-      />,
-    );
-  popupsRef.current.set(PLACE_KEY, { popup, root, render });
-  render();
-}

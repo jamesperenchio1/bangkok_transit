@@ -36,17 +36,10 @@ export const PAUSED_AFTER_MS = 60 * 60_000;
  * How old a reading may be before it is "last known", given the poller's own
  * cadence. The poller publishes how often any one station is refreshed
  * (`poll.everyMs`), and that is the only honest threshold: one interval plus
- * a minute of slack. It has to follow the poller in both directions - the
- * overnight cadence of 5 minutes (nothing is running) and the deliberately
- * slow day cadence since the calls go through a relay. With no report at all,
- * fall back to FRESH_FOR_MS.
+ * a minute of slack. With no report at all, fall back to FRESH_FOR_MS.
  */
-export function freshFor(poll?: { quiet?: boolean; everyMs?: number } | null): number {
-  // Until `everyMs` was published per station, overnight was the only case
-  // where the cadence differed from the alarm; keep that assumption as the
-  // fallback so an old cached document still reads correctly.
-  const assumed = poll?.quiet ? 5 * 60_000 : 0;
-  const cadence = poll?.everyMs && poll.everyMs > 0 ? poll.everyMs : assumed;
+export function freshFor(poll?: { everyMs?: number } | null): number {
+  const cadence = poll?.everyMs && poll.everyMs > 0 ? poll.everyMs : 0;
   // Never past the point where countdowns stop and the card says "paused" -
   // a window longer than that would call a reading live and paused at once.
   return Math.min(PAUSED_AFTER_MS, Math.max(FRESH_FOR_MS, cadence + 60_000));
@@ -112,7 +105,7 @@ export function ageMs(timestampIso: string, now = Date.now()): number {
 export function isFresh(
   timestampIso: string,
   now = Date.now(),
-  poll?: { quiet?: boolean; everyMs?: number } | null,
+  poll?: { everyMs?: number } | null,
 ): boolean {
   return ageMs(timestampIso, now) < freshFor(poll);
 }
