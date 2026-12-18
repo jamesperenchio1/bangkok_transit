@@ -198,6 +198,12 @@ export const test = base.extend<{ problems: string[]; placesOnline: boolean }>({
       // No test may depend on the real third-party service: it answers
       // "nothing found" unless a test serves its own results.
       await servePlaces(page, []);
+      // Same for the walking-geometry lookup: with a key baked into the build
+      // the real Routes API answers 400 to test coordinates. "No route" makes
+      // the app keep its straight-line fallback, which is what tests expect.
+      await page.route("https://routes.googleapis.com/**", (route) =>
+        route.fulfill({ json: { routes: [] }, headers: { "access-control-allow-origin": "*" } }),
+      );
       await page.addInitScript((online) => {
         try {
           if (!localStorage.getItem("bts:settings:v1")) {
