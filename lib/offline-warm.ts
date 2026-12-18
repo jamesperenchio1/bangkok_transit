@@ -6,8 +6,8 @@ import { useSettingsStore } from "@/lib/settings-store";
  * Pre-fetches the basemap for the rail network once, on an idle moment after
  * the first visit, so the map works offline everywhere the app is useful -
  * not only where the user happened to pan. The service worker (app/sw.ts)
- * answers these fetches from / into its CacheFirst OpenFreeMap cache, so
- * this module never stores anything itself.
+ * answers these fetches from / into its OpenFreeMap caches (style/TileJSON
+ * NetworkFirst, tiles CacheFirst), so this module never stores anything itself.
  *
  * This is what makes the default (MapLibre) map work offline, and why it is the
  * default: Google's tiles cannot be stored, these can.
@@ -109,7 +109,11 @@ export function warmMode({ dataSaver, onLine, connection }: WarmEnvironment): Wa
   if (dataSaver || !onLine || connection?.saveData) return "skip";
   // A slow link: not now. It will be tried again on a later visit.
   if (connection?.effectiveType && connection.effectiveType !== "4g") return "skip";
-  return connection?.type === "cellular" ? "overview" : "full";
+  // Browsers without the Network Information API (notably Safari) cannot tell
+  // us whether this is cellular. Download the overview automatically and let
+  // the rider opt into the full street-level set.
+  if (!connection) return "overview";
+  return connection.type === "cellular" ? "overview" : "full";
 }
 
 /**
@@ -201,8 +205,11 @@ async function warm(mode: "full" | "overview", onProgress?: (progress: WarmProgr
   // cache entries are reused rather than duplicated.
   // priority "low": this is a background download, and must never queue ahead
   // of a tile the rider's own panning needs.
+  // `no-cache` on the metadata reads (style and TileJSON): a manual download
+  // or a background refresh should revalidate them and see a new tile version,
+  // not reuse the browser's max-age copy.
   const get = async (url: string) => {
-    const res = await fetch(url, { mode: "cors", credentials: "omit", priority: "low" });
+    const res = await fetch(url, { mode: "cors", credentials: "omit", priority: "low", cache: "no-cache" });
     if (!res.ok) throw new Error(String(res.status));
     return res;
   };
@@ -324,13 +331,56 @@ const UPGRADE_KEY = "bts:map-warm:upgrade:v1";
 const UPGRADE_EVERY_MS = 24 * 60 * 60 * 1000;
 /** Give the map and the first tiles the link, then look at what is left to download. */
 const UPGRADE_CHECK_DELAY_MS = 20_000;
+/** How long to wait for a first worker to claim the page before giving up until the next visit. */
+const CONTROL_WAIT_MS = 60_000;
+
+/**
+ * Resolves true once a service worker controls this page. On a first visit
+ * `navigator.serviceWorker.ready` can resolve a moment before clients.claim()
+ * takes control, so checking `controller` once after `ready` raced activation
+ * and silently skipped the first-visit warm until the next visit. Listen for
+ * the controller change (arming the listener before awaiting `ready` so there
+ * is no gap) and give up after a bounded wait if the browser blocks workers.
+ */
+function waitForController(): Promise<boolean> {
+  if (!("serviceWorker" in navigator)) return Promise.resolve(false);
+  if (navigator.serviceWorker.controller) {
+    return navigator.serviceWorker.ready.then(
+      () => true,
+      () => true,
+    );
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const onChange = () => {
+      if (!navigator.serviceWorker.controller || settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+      resolve(true);
+    };
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+      resolve(false);
+    }, CONTROL_WAIT_MS);
+    navigator.serviceWorker.addEventListener("controllerchange", onChange);
+    navigator.serviceWorker.ready.then(onChange, () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      navigator.serviceWorker.removeEventListener("controllerchange", onChange);
+      resolve(false);
+    });
+  });
+}
 
 function upgradeFullWarm(): void {
   void (async () => {
     try {
       // Same gate as the first pass: only a controlling worker caches these.
-      await navigator.serviceWorker.ready;
-      if (!navigator.serviceWorker.controller) return;
+      if (!(await waitForController())) return;
       await requestPersistence();
       await runWarm("full");
     } catch {
@@ -391,8 +441,7 @@ export function scheduleOfflineWarm(): void {
     if (mode === "overview" && readKey(OFFLINE_OVERVIEW_KEY)) return;
     // Wait for the worker to control the page, or the fetches would go
     // straight to the network and never be cached.
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) return;
+    if (!(await waitForController())) return;
     await requestPersistence();
     try {
       await runWarm(mode);
@@ -415,8 +464,7 @@ export async function warmMapNow(options: { onProgress?: (progress: WarmProgress
   // Without the service worker in control, fetches go straight to the network
   // and nothing is stored: that is a failure to report, not a success.
   if (!("serviceWorker" in navigator)) throw new Error("no service worker support");
-  await navigator.serviceWorker.ready;
-  if (!navigator.serviceWorker.controller) throw new Error("page not controlled by the service worker yet");
+  if (!(await waitForController())) throw new Error("page not controlled by the service worker yet");
   const persisted = await requestPersistence();
   const summary = await runWarm("full", options.onProgress);
   if (summary.failed > 0) throw new Error("some tiles could not be downloaded");

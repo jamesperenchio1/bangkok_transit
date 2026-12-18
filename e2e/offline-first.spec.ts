@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe("one visit is enough", () => {
   test("the first visit precaches everything the map needs to start", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await expect
@@ -63,7 +63,7 @@ test.describe("one visit is enough", () => {
   });
 
   test("offline straight after that first visit - no reload in between - the network still draws", async ({ page, context, problems }) => {
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await expect.poll(async () => (await cachedUrls(page)).some((u) => u.includes("maplibre-gl-worker.mjs"))).toBe(true);
@@ -72,7 +72,7 @@ test.describe("one visit is enough", () => {
     // the online visit above is a real failure and must still fail the test.
     const cutAt = problems.length;
     await context.setOffline(true);
-    await page.goto("/");
+    await page.goto("/classic");
     await expect(page.getByRole("heading", { name: "Bangkok Transit" })).toBeVisible();
     await expect.poll(() => stationsDrawn(page), { timeout: 30_000 }).toBeGreaterThan(10);
     forgiveNetworkErrors(problems, cutAt);
@@ -81,7 +81,7 @@ test.describe("one visit is enough", () => {
   test("the basemap is cached by the first-visit warm-up, so the next offline open has it", async ({ page, context, problems }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the warm-up fetches hundreds of tiles; once is enough");
     test.setTimeout(240_000);
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     // lib/offline-warm.ts starts ~8 s after load and stores the style, fonts
     // and the network's tiles through the service worker. Wait for it to
@@ -99,12 +99,38 @@ test.describe("one visit is enough", () => {
     await expect.poll(() => basemapFeaturesDrawn(page), { timeout: 30_000, message: "basemap features drawn offline" }).toBeGreaterThan(0);
     forgiveNetworkErrors(problems, cutAt);
   });
+
+  test("the first-visit warm-up waits for a slow first worker instead of skipping the visit", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the warm-up fetches tiles; once is enough");
+    test.setTimeout(120_000);
+    // Keep the automatic pass light (overview only), and hold the worker's
+    // script past the 8 s delay so the warm-up reaches its controller check
+    // before the first worker has claimed the page.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "connection", {
+        configurable: true,
+        value: { type: "cellular", effectiveType: "4g", saveData: false, downlink: 1 },
+      });
+    });
+    await page.route("**/sw.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 9_000));
+      await route.continue().catch(() => {});
+    });
+    await page.goto("/classic");
+    await mapReady(page);
+    await expect
+      .poll(() => page.evaluate(() => !!window.localStorage.getItem("bts:map-warm:overview:v1")), {
+        timeout: 90_000,
+        intervals: [1000],
+      })
+      .toBe(true);
+  });
 });
 
 test.describe("when the basemap is slow or missing", () => {
   test("a basemap that cannot be reached still leaves the whole network usable", async ({ page, context, problems }) => {
     await context.route("https://tiles.openfreemap.org/**", (route) => route.abort("failed"));
-    await page.goto("/");
+    await page.goto("/classic");
     await expect.poll(() => stationsDrawn(page), { timeout: 30_000 }).toBeGreaterThan(10);
     expect(await usingFallbackBasemap(page)).toBe(true);
     // And it is operable: search finds a station and its card opens.
@@ -125,7 +151,7 @@ test.describe("when the basemap is slow or missing", () => {
       drawnWhenRequested ??= await stationsDrawn(page);
       await route.continue().catch(() => {});
     });
-    await page.goto("/");
+    await page.goto("/classic");
     await expect.poll(() => stationsDrawn(page), { timeout: 30_000 }).toBeGreaterThan(10);
     const spriteIcons = () =>
       page.evaluate(() => (window as unknown as { __map: MapLike }).__map.listImages().filter((n) => !n.startsWith("destination-ring")).length);
@@ -139,7 +165,7 @@ test.describe("when the basemap is slow or missing", () => {
       await new Promise((resolve) => setTimeout(resolve, 8000));
       await route.continue().catch(() => {});
     });
-    await page.goto("/");
+    await page.goto("/classic");
     await expect.poll(() => stationsDrawn(page), { timeout: 6000 }).toBeGreaterThan(10);
     const basemapDone = await page.evaluate(() => (window as unknown as { __map: MapLike }).__map.loaded());
     expect(basemapDone, "the basemap is still loading while the stations are already drawn").toBe(false);
@@ -153,7 +179,7 @@ test.describe("the map comes first", () => {
     // so the service worker has not taken over yet and cannot answer from its
     // precache.)
     await page.route("**/line-geometry.json", (route) => route.abort("failed"));
-    await page.goto("/");
+    await page.goto("/classic");
     await expect.poll(() => linesDrawn(page), { timeout: 30_000 }).toBeGreaterThan(10);
     await expect.poll(() => stationsDrawn(page), { timeout: 30_000 }).toBeGreaterThan(10);
     // Last, so it covers the blocked requests logged by the retries too.
@@ -188,7 +214,7 @@ test.describe("the map comes first", () => {
         return realFetch(input, init);
       };
     });
-    await page.goto("/");
+    await page.goto("/classic");
     const linesAtFirstPoll = () => page.evaluate(() => (window as unknown as { __linesAtArrivals?: number }).__linesAtArrivals);
     await expect.poll(linesAtFirstPoll, { timeout: 30_000, message: "live times are still requested" }).toBeDefined();
     expect(await linesAtFirstPoll(), "lines already drawn when live times were first requested").toBeGreaterThan(10);

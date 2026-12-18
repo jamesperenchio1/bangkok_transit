@@ -3,6 +3,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_SHOW_AGE_MS, type Arrivals } from "@/lib/bts";
 
 const NOW = Date.UTC(2026, 9, 15, 10);
+
+// Node 26 exposes a getter-only localStorage that returns undefined without
+// --localstorage-file and shadows jsdom's implementation. Keep the store's
+// persistence assertions real with a small in-memory Storage.
+const memory = new Map<string, string>();
+const memoryStorage: Storage = {
+  get length() {
+    return memory.size;
+  },
+  clear: () => memory.clear(),
+  getItem: (key) => memory.get(key) ?? null,
+  key: (index) => [...memory.keys()][index] ?? null,
+  removeItem: (key) => {
+    memory.delete(key);
+  },
+  setItem: (key, value) => {
+    memory.set(String(key), String(value));
+  },
+};
+Object.defineProperty(window, "localStorage", { configurable: true, value: memoryStorage });
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: memoryStorage });
+
 function reading(code: string, at: number): Arrivals {
   return {
     station: { code, name_en: code, name_th: code, line_color: "" },

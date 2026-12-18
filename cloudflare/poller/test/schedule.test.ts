@@ -8,10 +8,11 @@ import {
   isQuietHours,
   MAX_BACKOFF_MS,
   MAX_INCIDENTS,
+  msUntilQuietEnd,
   nextHealth,
   nextIntervalMs,
   PROBE,
-  QUIET_INTERVAL_MS,
+  QUIET_END_MIN,
   batchSize,
   stalest,
   stationRefreshMs,
@@ -31,16 +32,27 @@ describe("quiet hours", () => {
     expect(isQuietHours(bangkok(4, 45))).toBe(false);
     expect(isQuietHours(bangkok(18))).toBe(false);
   });
+
+  it("waits until polling resumes, to the second", () => {
+    const from = bangkok(2) + 30_000;
+    expect(msUntilQuietEnd(from)).toBe((QUIET_END_MIN - 120) * 60_000 - 30_000);
+    expect(msUntilQuietEnd(bangkok(1, 15))).toBe((QUIET_END_MIN - 75) * 60_000);
+  });
 });
 
 describe("nextIntervalMs", () => {
   const healthy = initialHealth(0);
   const failing = (failedCycles: number): Health => ({ ...healthy, failedCycles });
 
-  it("polls on the slow daytime cadence by day and every 5 min overnight", () => {
+  it("polls on the slow daytime cadence, and sleeps to the first train at night", () => {
     expect(nextIntervalMs(bangkok(9), healthy)).toBe(ACTIVE_INTERVAL_MS);
-    expect(ACTIVE_INTERVAL_MS).toBeGreaterThanOrEqual(90_000);
-    expect(nextIntervalMs(bangkok(3), healthy)).toBe(QUIET_INTERVAL_MS);
+    // 45 s per half-network keeps every station under 90 s while staying
+    // well inside the relay's 120 requests/min.
+    expect(ACTIVE_INTERVAL_MS).toBeGreaterThanOrEqual(45_000);
+    // Nothing is running between 01:15 and 04:45, so there is nothing to ask:
+    // one alarm, hours away, at the moment the service resumes.
+    expect(nextIntervalMs(bangkok(3), healthy)).toBe(msUntilQuietEnd(bangkok(3)));
+    expect(nextIntervalMs(bangkok(3), healthy)).toBeGreaterThan(60 * 60_000);
   });
 
   it("backs off exponentially once the upstream is down, up to a cap", () => {
@@ -50,8 +62,9 @@ describe("nextIntervalMs", () => {
     expect(nextIntervalMs(bangkok(9), failing(30))).toBe(MAX_BACKOFF_MS);
   });
 
-  it("never probes faster than the overnight cadence", () => {
-    expect(nextIntervalMs(bangkok(3), failing(2))).toBe(QUIET_INTERVAL_MS);
+  it("does not probe overnight either: the trains are parked", () => {
+    expect(nextIntervalMs(bangkok(3), failing(2))).toBe(msUntilQuietEnd(bangkok(3)));
+    expect(nextIntervalMs(bangkok(3), failing(30))).toBe(msUntilQuietEnd(bangkok(3)));
   });
 });
 

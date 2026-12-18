@@ -31,7 +31,7 @@ test.describe("place search", () => {
 
   test("finds a mall, shows its nearest station, and routes to it", async ({ page }) => {
     await servePlaces(page, [paragon]);
-    await page.goto("/");
+    await page.goto("/classic");
     await mapReady(page);
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("paragon");
@@ -52,7 +52,7 @@ test.describe("place search", () => {
     // Starting at National Stadium (W1): Chit Lom is the nearest station to
     // Central World (490 m), but Siam is two stops away and the walk is only
     // 31 m longer. Comparing "ride + walk" must pick Siam anyway.
-    await page.goto("/?from=W1");
+    await page.goto("/classic?from=W1");
     await mapReady(page);
     await page.getByRole("button", { name: "Search stations" }).click();
     await page.getByRole("combobox").fill("central");
@@ -81,7 +81,7 @@ test.describe("place search", () => {
       calls++;
       return route.fulfill({ json: { places: [] } });
     });
-    await page.goto("/");
+    await page.goto("/classic");
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: /^Place search/ }).click();
     await page.getByRole("switch", { name: "Search places online" }).click();
@@ -96,7 +96,7 @@ test.describe("place search", () => {
 
   test("a failing service says so and leaves station search working", async ({ page, problems }) => {
     await page.route("https://places.googleapis.com/**", (route) => route.abort());
-    await page.goto("/");
+    await page.goto("/classic");
     await page.getByRole("button", { name: "Search stations" }).click();
     // A query the bundled place index cannot answer, so the online lookup
     // (which is skipped when the bundle already fills the results) is made.
@@ -104,5 +104,43 @@ test.describe("place search", () => {
     await expect(page.getByText(/Place search unavailable/)).toBeVisible();
     // The browser logs the aborted request itself; that is the scenario.
     forgiveNetworkErrors(problems);
+  });
+
+  test("keeps Google results out of persisted recents, while bundled places may persist", async ({ page }) => {
+    const googleOnly = {
+      id: "places/google-only-recent",
+      displayName: { text: "ZZ Google Only Place" },
+      formattedAddress: "1 Somewhere, Bangkok",
+      location: { latitude: 13.74, longitude: 100.53 },
+      types: ["shopping_mall"],
+      primaryTypeDisplayName: { text: "Shopping mall" },
+    };
+    await servePlaces(page, [googleOnly]);
+    await page.goto("/classic");
+    await mapReady(page);
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await page.getByRole("combobox").fill("zzgoogle");
+    await page.getByRole("option", { name: /ZZ Google Only Place/ }).click();
+
+    // Never written to localStorage, even though it is shown as a recent in memory.
+    const storedAfterGoogle = await page.evaluate(() => localStorage.getItem("bts:search-recents:v1"));
+    expect(storedAfterGoogle ?? "").not.toContain("ZZ Google Only Place");
+    expect(storedAfterGoogle ?? "").not.toContain("places/google-only-recent");
+
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await expect(page.getByText("Recent")).toBeVisible();
+    await expect(page.getByRole("button", { name: /ZZ Google Only Place/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // After a reload the Google recent is gone; a bundled local place stays.
+    await page.reload();
+    await mapReady(page);
+    await page.getByRole("button", { name: "Search stations" }).click();
+    await expect(page.getByText("ZZ Google Only Place")).toHaveCount(0);
+    await page.getByRole("combobox").fill("emporium");
+    await page.getByRole("option", { name: /Emporium/ }).first().click();
+    const storedAfterLocal = await page.evaluate(() => localStorage.getItem("bts:search-recents:v1") ?? "");
+    expect(storedAfterLocal).toContain("local:");
+    expect(storedAfterLocal).not.toContain("ZZ Google Only Place");
   });
 });

@@ -1,12 +1,7 @@
-import { HomeClient } from "@/components/HomeClient";
-import { renderNetworkSvg } from "@/lib/network-svg";
+import { V2App } from "@/components/v2/V2App";
 
-// The v2 preview: the same app with the station sheet variant switched on.
-// Server component for the same reason as the home page - the build-time
-// network SVG is rendered here, and there is no SEO block because /v2 is
-// noindex (see layout.tsx).
-export default function PreviewPage() {
-  const networkSvg = renderNetworkSvg();
-
-  return <HomeClient networkSvg={networkSvg} variant="v2" />;
+// Working alias for the V2 app at /. It renders the same client shell so
+// shared query/hash links keep working; app/v2/layout.tsx keeps it noindex.
+export default function V2AliasPage() {
+  return <V2App />;
 }

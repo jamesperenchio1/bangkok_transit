@@ -137,7 +137,9 @@ export class ArrivalsPoller extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const started = Date.now();
     try {
-      await this.poll();
+      // Nothing runs at night, so nothing can change: skip the call entirely
+      // and let the interval below park the alarm until the first train.
+      if (!isQuietHours(started)) await this.poll();
     } catch (err) {
       // Logged, not rethrown: a thrown alarm is retried by the runtime on
       // top of the next one scheduled below.
@@ -145,7 +147,10 @@ export class ArrivalsPoller extends DurableObject<Env> {
     }
     // Re-armed even when a poll fails, so one bad cycle never stops the chain.
     const health = this.health ?? initialHealth(started);
-    await this.ctx.storage.setAlarm(started + nextIntervalMs(started, health));
+    // Schedule from completion, not from the start: a poll that outlives the
+    // interval must not leave an alarm already in the past.
+    const finished = Date.now();
+    await this.ctx.storage.setAlarm(finished + nextIntervalMs(finished, health));
   }
 
   private async loadHealth(now: number): Promise<Health> {
@@ -263,14 +268,14 @@ export class ArrivalsPoller extends DurableObject<Env> {
     const report: PollReport = {
       at: new Date(now).toISOString(),
       ms: now - startedAt,
-      polled: codes.length,
+      polled: attempted.length,
       ok,
       failed,
       // Tell clients how often any one station actually gets a new reading:
-      // an alarm covers only half of them, and overnight the poller slows down
-      // by design, so a client must not call either case a stall.
+      // an alarm covers only half of them, so a client must not call that a
+      // stall. (The overnight quiet window has no polls at all, so there is
+      // nothing to report for it.)
       everyMs: stationRefreshMs(nextIntervalMs(now, this.health), CODES.length),
-      quiet: isQuietHours(now),
     };
     if (Object.keys(failed).length > 0) console.warn("upstream failures", report);
     // One message per change of state, never per failed poll: a four-hour

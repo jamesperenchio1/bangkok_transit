@@ -4,8 +4,8 @@ import { warmMode } from "@/lib/offline-warm";
 const base = { dataSaver: false, onLine: true };
 
 describe("warmMode", () => {
-  it("downloads the whole set on Wi-Fi or an unknown connection", () => {
-    expect(warmMode(base)).toBe("full");
+  it("downloads the whole set only when the connection is known to be Wi-Fi", () => {
+    expect(warmMode(base)).toBe("overview");
     expect(warmMode({ ...base, connection: { type: "wifi", effectiveType: "4g" } })).toBe("full");
   });
 

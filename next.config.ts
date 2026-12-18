@@ -34,7 +34,7 @@ const precachedPublicFiles = [
  * when it exists. "/stations" is an index; the per-station pages are not
  * precached (there are hundreds; they arrive through the runtime page cache).
  */
-const precachedRoutes = ["/", "/offline", "/lines", "/stations", "/routes", "/info"].map((url) => ({
+const precachedRoutes = ["/", "/classic", "/v2", "/offline", "/lines", "/stations", "/routes", "/info"].map((url) => ({
   url,
   revision: randomUUID(),
 }));
@@ -42,10 +42,13 @@ const precachedRoutes = ["/", "/offline", "/lines", "/stations", "/routes", "/in
 const withSerwist = withSerwistInit({
   swSrc: "app/sw.ts",
   swDest: "public/sw.js",
+  // Do not add @serwist/next's route caching hook: it monkey-patches
+  // history.pushState/replaceState and has a worker fetch and cache pages on
+  // every navigation. The map syncs shared route links with replaceState
+  // (`/?from=...&to=...`), which would turn every link into another cached
+  // URL. Page caching is explicit and bounded in app/sw.ts instead.
+  cacheOnNavigation: false,
   additionalPrecacheEntries: [...precachedRoutes, ...precachedPublicFiles],
-  // The /v2 preview is not part of the shipped app: never make every install
-  // download its page, layout or sheet chunks. It still works online.
-  exclude: [/^\/v2(\/|\.html?$)/, /app\/v2\//],
   // Serwist's default is a full `location.reload()` whenever the device
   // comes back online - which on a phone leaving a tunnel or the subway
   // wipes the open station card, the map view, and everything else on

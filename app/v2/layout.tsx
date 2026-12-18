@@ -1,20 +1,16 @@
 import type { Metadata } from "next";
-import { PreviewBadge } from "@/components/v2/PreviewBadge";
+import "../v2.css";
 
-// A design preview, not a page people should land on from search: noindex
-// here and no sitemap entry (app/sitemap.ts lists routes explicitly).
+// /v2 is kept as a working alias for the V2 app now served at /. It renders
+// the same app (including ?from=&to= and hash deep links) but stays out of
+// search and points its canonical at the root.
 export const metadata: Metadata = {
-  title: "Station sheet preview",
-  description: "Preview of the native bottom-sheet station card. Not part of the public app.",
-  robots: { index: false, follow: false },
-  alternates: { canonical: "/v2" },
+  title: "Journey planner",
+  description: "A journey-first Bangkok rail planner: routes, step-by-step guidance and saved trips, offline.",
+  robots: { index: false, follow: true },
+  alternates: { canonical: "/" },
 };
 
-export default function PreviewLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      {children}
-      <PreviewBadge />
-    </>
-  );
+export default function V2Layout({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
 }

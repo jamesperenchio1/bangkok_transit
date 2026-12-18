@@ -61,7 +61,11 @@ const worker = {
 
     let body: Record<string, unknown>;
     try {
-      body = JSON.parse(text) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return json({ error: "invalid json" }, 400, origin);
+      }
+      body = parsed as Record<string, unknown>;
     } catch {
       return json({ error: "invalid json" }, 400, origin);
     }
