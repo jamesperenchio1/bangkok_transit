@@ -37,7 +37,7 @@ const KEY = process.env.BTS_RELAY_KEY ?? "";
 /** A poll body is a few hundred bytes; anything larger is not ours. */
 const MAX_BODY_BYTES = 8 * 1024;
 const UPSTREAM_TIMEOUT_MS = 8_000;
-/** Global ceiling: our own use is ~21 requests a minute. */
+/** Global ceiling: our own use is ~10 requests a minute. */
 const MAX_PER_MINUTE = 120;
 
 if (KEY.length < 32) {

@@ -25,6 +25,11 @@ async function arm(stub: DurableObjectStub): Promise<void> {
   await runInDurableObject(stub, (_instance, state) => state.storage.setAlarm(Date.now() + 3_600_000));
 }
 
+/** Runs enough alarms for every station to have had one turn. */
+async function sweep(stub: DurableObjectStub): Promise<void> {
+  for (let i = 0; i < Math.ceil(60 / BATCH); i++) await runDurableObjectAlarm(stub);
+}
+
 async function nextAlarmIn(stub: DurableObjectStub): Promise<number> {
   return runInDurableObject(stub, async (_instance, state) => (await state.storage.getAlarm())! - Date.now());
 }
@@ -45,7 +50,7 @@ afterEach(async () => {
 });
 
 describe("ArrivalsPoller", () => {
-  it("polls half the stations per alarm and publishes a complete document after two", async () => {
+  it("polls one batch per alarm and publishes a complete document after a full sweep", async () => {
     const calls = mockUpstream(ok);
     const stub = freshPoller();
     await arm(stub);
@@ -58,8 +63,9 @@ describe("ArrivalsPoller", () => {
     expect(cacheControl).toBe("public, max-age=0, s-maxage=2");
     expect(doc.status?.state).toBe("ok");
 
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect(new Set(calls).size).toBe(60); // the second alarm took the other half
+    for (let left = 60 - BATCH; left > 0; left -= BATCH) expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(calls).toHaveLength(60);
+    expect(new Set(calls).size).toBe(60); // each alarm took stations not yet read
     ({ doc, cacheControl } = await published());
     expect(Object.keys(doc.arrivals)).toHaveLength(60);
     expect(doc.complete).toBe(true);
@@ -153,8 +159,7 @@ describe("ArrivalsPoller", () => {
     mockUpstream(ok);
     const stub = freshPoller();
     await arm(stub);
-    await runDurableObjectAlarm(stub);
-    await runDurableObjectAlarm(stub); // every station now has one reading, with a train
+    await sweep(stub); // every station now has one reading, with a train
 
     vi.restoreAllMocks();
     // Upstream now answers for Siam with a platform that lists nothing - a
@@ -169,8 +174,7 @@ describe("ArrivalsPoller", () => {
       empty.data.platform_list[0].train_list = [];
       return Response.json(empty);
     });
-    await runDurableObjectAlarm(stub);
-    await runDurableObjectAlarm(stub); // a full cycle: Siam is polled again
+    await sweep(stub); // a full cycle: Siam is polled again
 
     later.mockRestore();
     const siam = (await published()).doc.arrivals.CEN;
@@ -197,8 +201,7 @@ describe("ArrivalsPoller", () => {
     mockUpstream(ok);
     const stub = freshPoller();
     await arm(stub);
-    await runDurableObjectAlarm(stub);
-    await runDurableObjectAlarm(stub);
+    await sweep(stub);
     expect((await published()).doc.complete).toBe(true);
 
     await evictDurableObject(stub);
@@ -213,7 +216,7 @@ describe("ArrivalsPoller", () => {
     const stub = freshPoller();
     await arm(stub);
     await runDurableObjectAlarm(stub);
-    const firstHalf = Object.keys((await published()).doc.arrivals);
+    const firstBatch = Object.keys((await published()).doc.arrivals);
 
     vi.restoreAllMocks();
     mockUpstream(status(500));
@@ -225,6 +228,6 @@ describe("ArrivalsPoller", () => {
     await runDurableObjectAlarm(stub);
     const { doc } = await published();
     expect(doc.status?.state).toBe("down"); // health came back from storage
-    expect(Object.keys(doc.arrivals)).toEqual(expect.arrayContaining(firstHalf)); // readings from R2
+    expect(Object.keys(doc.arrivals)).toEqual(expect.arrayContaining(firstBatch)); // readings from R2
   });
 });

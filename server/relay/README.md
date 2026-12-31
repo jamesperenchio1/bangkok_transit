@@ -33,7 +33,7 @@ any dashboard. `sudo tailscale funnel --bg 8787` persists across reboots;
 ## Rules it enforces
 
 `POST` only, to `/api/<Area>/<Method>` on that one host; 8 KB body cap; 120
-requests a minute globally (the poller uses ~21); 8 s upstream timeout; the
+requests a minute globally (the poller uses ~10); 8 s upstream timeout; the
 `Authkey` header is passed through untouched; nothing is cached or logged.
 The key is compared in constant time. Bodies are never logged.
 

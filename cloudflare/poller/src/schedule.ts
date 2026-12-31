@@ -15,9 +15,9 @@ export const DOCUMENT_KEY = "arrivals.json";
  * Alarm cadence while trains run. This was 10s while the upstream was cheap
  * to reach directly from Cloudflare; since 2026-12-12 the calls go through a
  * relay on a home line (see server/relay), so the cadence is deliberately
- * slow: an alarm refreshes half the stations, i.e. every station every ~3
- * minutes. Shorter would gain little — a BTS train takes 3-5 minutes to
- * arrive anyway — and cost the upstream and the relay real traffic.
+ * slow. To call the upstream less, lower BATCH rather than raising this: the
+ * live train markers only trust readings under FRESH_FOR_MS (90s) old, so a
+ * longer gap between alarms would blink every train off the map in between.
  */
 export const ACTIVE_INTERVAL_MS = 90_000;
 /**
@@ -29,14 +29,24 @@ export const ACTIVE_INTERVAL_MS = 90_000;
  */
 export const QUIET_START_MIN = 1 * 60 + 15;
 export const QUIET_END_MIN = 4 * 60 + 45;
-/** Stations polled per alarm: about half, well under the 50-fetch limit. */
-export const BATCH = 31;
+/**
+ * Stations polled per alarm: a quarter of the network, so every station
+ * refreshes about every 6 minutes at ~10 calls a minute. It was 31 (~21 calls a
+ * minute) until the origin began refusing the relay's address on 2026-12-28;
+ * whether volume caused that is unproven, but one home line should ask for as
+ * little as the cards can live with. Countdowns run on between readings.
+ */
+export const BATCH = 15;
 /** Stations polled per alarm while the upstream is down: just enough to notice it's back. */
 export const PROBE = 3;
 /** Whole failed cycles in a row before the upstream counts as down. */
 export const DOWN_AFTER_CYCLES = 2;
-/** Longest wait between probes while down. */
-export const MAX_BACKOFF_MS = 5 * 60_000;
+/**
+ * Longest wait between probes while down. Reached only after ~20 minutes of
+ * failure: by then it is a long outage or a block, and steady probing can only
+ * prolong a block. The cost is noticing recovery up to 15 minutes late.
+ */
+export const MAX_BACKOFF_MS = 15 * 60_000;
 /**
  * First wait between probes while down. Independent of the active cadence:
  * recovery is worth noticing quickly even though normal polls are slow.

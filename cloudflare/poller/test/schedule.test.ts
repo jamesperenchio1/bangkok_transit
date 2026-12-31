@@ -68,7 +68,7 @@ describe("nextIntervalMs", () => {
 
 describe("stationRefreshMs", () => {
   it("multiplies the alarm interval by the alarms a full sweep takes", () => {
-    expect(stationRefreshMs(90_000, 60)).toBe(180_000);
+    expect(stationRefreshMs(90_000, 60)).toBe(360_000);
     expect(stationRefreshMs(90_000, BATCH)).toBe(90_000);
     expect(stationRefreshMs(90_000, 0)).toBe(90_000);
   });
