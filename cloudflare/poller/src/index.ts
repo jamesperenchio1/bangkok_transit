@@ -29,13 +29,13 @@ import {
  * file that Cloudflare's CDN serves to everybody:
  *
  *   cron (1/min, watchdog) -> ArrivalsPoller DO -- alarm every 90s -->
- *   Thai relay (the stalest half) -> upstream -> R2 arrivals.json -> CDN -> every client
+ *   Thai relay (the stalest quarter) -> upstream -> R2 arrivals.json -> CDN -> every client
  *
  * The upstream is only reachable from Thailand (it answers a bare 403 to every
  * other network since 2026-12-12), so the direct calls go through a small
  * relay on a home line rather than out of Cloudflare; see server/relay. That
  * also sets the cadence: the relay is one residential connection, so polling
- * is deliberately slow (any given station about every 3 minutes) instead of
+ * is deliberately slow (any given station about every 6 minutes) instead of
  * the 10s this used to run at.
  *
  * There is exactly one ArrivalsPoller instance worldwide, so "one poller"
@@ -45,10 +45,10 @@ import {
  *
  * Free-plan fit: an invocation may make at most 50 outside fetches, 6 at a
  * time. So each alarm polls the BATCH stations whose readings are oldest -
- * normally the other half from last time, so every station refreshes about
- * every 2 alarms. A station whose call failed (or didn't fit before the
+ * normally the next quarter of the network, so every station refreshes about
+ * every 4 alarms. A station whose call failed (or didn't fit before the
  * deadline) is simply oldest next time, so it is retried first instead of
- * waiting on a fixed half that keeps failing the same way.
+ * waiting on a fixed group that keeps failing the same way.
  *
  * When whole cycles fail (the upstream is down), it backs off to probing a
  * few stations on a growing interval, publishes `status.state = "down"` with
@@ -269,7 +269,7 @@ export class ArrivalsPoller extends DurableObject<Env> {
       ok,
       failed,
       // Tell clients how often any one station actually gets a new reading:
-      // an alarm covers only half of them, so a client must not call that a
+      // an alarm covers only a quarter of them, so a client must not call that a
       // stall. (The overnight quiet window has no polls at all, so there is
       // nothing to report for it.)
       everyMs: stationRefreshMs(nextIntervalMs(now, this.health), CODES.length),
@@ -291,7 +291,7 @@ export class ArrivalsPoller extends DurableObject<Env> {
     // A code with a reading already in hand has had its turn, even if this
     // instance was just (re)created. Without this, an eviction would drop
     // the document back to "filling" (2 s edge cache, clients fast-polling)
-    // until two alarms had passed - extra origin reads for every user.
+    // until a full sweep had passed - extra origin reads for every user.
     const covered = (code: string) => this.tried.has(code) || code in this.arrivals!;
     const schedule = await this.refreshSchedule(now);
     const { document, cacheControl } = buildArrivalsDocument(

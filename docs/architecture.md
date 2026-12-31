@@ -53,9 +53,9 @@ The site (`bangkok-transit.com`) is a static Next.js export served as Workers st
 ### Why a Durable Object
 
 - **Exactly one poller worldwide, by construction.** `idFromName("bts")` always addresses the same object, so there's no lock or leader election to get wrong.
-- **A cadence set by the cyclists, not the feed.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself. Since the upstream moved behind the relay the poller takes half the network every 90 s, so each station refreshes about every 3 minutes — still quicker than the 3–5 min headway it is reporting, and roughly a tenth of the calls the old 10-second loop made. Between 01:15 and 04:45 it calls nothing at all: the trains are parked, the only possible answer is "not running", and the timetable already says that.
+- **A cadence set by the cyclists, not the feed.** Cron triggers bottom out at once a minute; a Durable Object alarm can re-arm itself. Since the upstream moved behind the relay the poller takes a quarter of the network every 90 s, so each station refreshes about every 6 minutes and the countdowns run on in between. To call the upstream less, shrink `BATCH`, not the frequency: the live train markers only use readings under 90 s old, so a longer gap between alarms would make them blink. Between 01:15 and 04:45 it calls nothing at all: the trains are parked, the only possible answer is "not running", and the timetable already says that.
 - **State without a database.** Readings live in memory and in the published R2 file (reloaded after an eviction); upstream health lives in the object's own storage, so an eviction doesn't reset the backoff or lose the outage history.
-- **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 31 stalest stations — normally the other half from last time, so every station refreshes about every 3 minutes. A station that failed is stalest next time and retried first.
+- **Free-plan fit.** An invocation may make at most 50 outbound fetches, so each alarm polls the 15 stalest stations — normally the next quarter of the network, so every station refreshes about every 6 minutes. A station that failed is stalest next time and retried first.
 
 ### Why one file on a CDN, not an API
 
@@ -222,9 +222,9 @@ All numbers per day unless stated; limits are Cloudflare's free plan (checked ag
 | Static assets | every page view | unlimited, free | — |
 | Paid API Worker (`/api/*` only) | one invocation per API call, paid or 402 | 100,000 / day | scales with agent traffic, not riders; see *Paid API (x402)* |
 | CDN bandwidth / R2 egress | every client poll | free | — |
-| Upstream API (via the relay) | ≈ 21 calls/min while active (860 alarms × 31 stations), ~3 min per station | (their rate limit ≈ 180/min) | — |
+| Upstream API (via the relay) | ≈ 10 calls/min while active (≈ 820 alarms × 15 stations ≈ 12,300), ~6 min per station | (their rate limit ≈ 180/min) | — |
 
-The relay moves the egress, not the load, and it is one constant-cost box: the same ~21 calls/min whether one rider or a million.
+The relay moves the egress, not the load, and it is one constant-cost box: the same ~10 calls/min whether one rider or a million.
 
 Nothing here is tight any more. The 90-second cadence cut Durable Object time by roughly an order of magnitude, and the two details that used to matter still do: timeouts are cancelled as soon as a poll finishes (an `AbortSignal.timeout()` left a 9.5 s timer pending after every poll, keeping the object busy), and the poller backs off to a 3-station probe every few minutes when the upstream is down rather than staying awake for 31 failing calls on the normal cadence.
 
@@ -248,7 +248,7 @@ Nothing here is tight any more. The 90-second cadence cut Durable Object time by
 
 | What breaks | What users see | What happens |
 | --- | --- | --- |
-| Upstream 5xx / timeouts / 403 | Last-known times in amber, then "BTS live times are unavailable" | After two failed cycles: state `down`, incident opened, probe 3 stations with backoff (20 s → 5 min). First answer closes the incident. |
+| Upstream 5xx / timeouts / 403 | Last-known times in amber, then "BTS live times are unavailable" | After two failed cycles: state `down`, incident opened, probe 3 stations with backoff (20 s → 15 min). First answer closes the incident. |
 | Relay or tunnel unreachable (home line offline, DNS) | Same as an outage: last-known, then unavailable | Recorded like any upstream failure (`upstream 502` / connection error), same backoff. Recovery steps are in `server/relay/README.md`; a `401` there means the Worker's `RELAY_KEY` and the relay's key disagree. |
 | Upstream 429 | Some stations a few seconds older | The cycle stops sending at the first 429; the rest are stalest next time. |
 | Poller alarm chain stops | Times age into "last known" | The cron watchdog re-arms it within a minute. |

@@ -210,7 +210,7 @@ export function arrivalsFacts(doc: ArrivalsDocument, station: string | undefined
       ageSeconds: Math.max(0, Math.round(ageMs(reading.timestamp, now) / 1000)),
       lastKnown: !isFresh(reading.timestamp, now, doc.poll),
       upstream: doc.status?.state ?? "unknown",
-      note: "timestamp is UTC without a trailing Z. A reading older than the poller's cadence plus a minute (poll.everyMs; about 4 minutes by day) is last-known; readings older than an hour are not served.",
+      note: "timestamp is UTC without a trailing Z. A reading older than the poller's cadence plus a minute (poll.everyMs; about 7 minutes by day) is last-known; readings older than an hour are not served.",
     },
   };
 }
