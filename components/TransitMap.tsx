@@ -162,7 +162,7 @@ maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 export interface TransitMapProps {
   onSelectStation: (station: Station) => void;
   /**
-   * /v2: a station tap opens the page's own sheet. When set, it replaces the
+   * On mobile a station tap opens the page's own sheet. When set, it replaces the
    * map card entirely (no popup is opened for that station).
    */
   onStationOpen?: (station: Station) => void;
@@ -842,7 +842,7 @@ export function TransitMap({
         }
         const station = best.code ? stations.find((s) => s.code === best.code) : undefined;
         if (!station) return;
-        // A page that draws its own station sheet (the /v2 preview) takes the
+        // A page that draws its own station sheet takes the
         // tap instead of the map card. Everything else stays exactly as it was.
         if (latest.current.onStationOpen) {
           latest.current.onStationOpen(station);
@@ -1215,7 +1215,7 @@ export function TransitMap({
       if (move) {
         map.stop().easeTo({ ...move, ...(lone ? { offset: [0, -focusShiftPx(padding)] as [number, number] } : {}), duration: motionMs(600) });
       }
-      // /v2 replaces the map card with the page's own sheet everywhere,
+      // The mobile planner replaces the map card with the page's own sheet everywhere,
       // including a station picked from search - otherwise the preview would
       // show two different station UIs depending on how it was opened.
       if (latest.current.onStationOpen) latest.current.onStationOpen(focusStation);

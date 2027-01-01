@@ -35,20 +35,9 @@ const CONCURRENCY = 4;
 /** Whole-network overview zooms (9 is where the map opens), then street-level zoom only around stations. */
 const OVERVIEW_ZOOMS = [9, 10, 11, 12, 13];
 const DETAIL_ZOOM = 14;
-/** Glyph ranges for Latin (0-255) and Thai (3584-3839) labels. */
-const GLYPH_RANGES = ["0-255", "3584-3839"];
-/**
- * Fontstacks our own layers name (station names, train labels). The basemap
- * style may not list them - the dark style only names Noto Sans Regular - and
- * without them the station names have no glyphs offline.
- */
-const OWN_FONTSTACKS = ["Noto Sans Bold"];
-
 interface StyleLike {
   sprite?: string;
-  glyphs?: string;
   sources?: Record<string, { type?: string; url?: string }>;
-  layers?: { layout?: { "text-font"?: string[] } }[];
 }
 
 function tileXY(lat: number, lon: number, z: number): [number, number] {
@@ -250,20 +239,7 @@ async function warm(mode: "full" | "overview", onProgress?: (progress: WarmProgr
     for (const suffix of ["", "@2x"])
       urls.push({ url: `${style.sprite}${suffix}.json`, phase: "overview" }, { url: `${style.sprite}${suffix}.png`, phase: "overview" });
   }
-  if (style.glyphs) {
-    const fonts = new Set<string>(OWN_FONTSTACKS);
-    for (const layer of style.layers ?? []) {
-      const stack = layer.layout?.["text-font"];
-      if (Array.isArray(stack)) fonts.add(stack.join(","));
-    }
-    for (const fontstack of fonts)
-      for (const range of GLYPH_RANGES)
-        urls.push({
-          url: style.glyphs.replace("{fontstack}", encodeURIComponent(fontstack)).replace("{range}", range),
-          phase: "overview",
-        });
-  }
-
+  // TransitMap uses device fonts even on the street map.
   const vector = Object.values(style.sources ?? {}).find((s) => s.type === "vector" && s.url);
   if (!vector?.url) throw new Error("Missing map tile source");
   const tilejson = (await (await get(vector.url)).json()) as { tiles?: string[] };

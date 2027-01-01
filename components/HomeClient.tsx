@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import "../app/v2/mobile.css";
+import "./planner/mobile.css";
 import { MAX_RAIL_WALK, withinRailWalk } from "@/lib/rail-access";
 import { AlertTriangle, ArrowRight, Search, WifiOff, Navigation, ChevronRight, MapPin } from "lucide-react";
 import { stationsByCode, shownCode, type Station } from "@/data/stations";
-import { MobileNav } from "@/components/v2/MobileNav";
+import { MobileNav } from "@/components/planner/MobileNav";
+import { previousTrip, endTrip } from "@/lib/journey-memory";
 import { useBackLayer } from "@/lib/use-back-layer";
 import { fareText } from "@/lib/fare-text";
 import type { RoutePanelState } from "@/components/RoutePanel";
@@ -55,8 +56,8 @@ const GoogleTransitMap = dynamic(
   { ssr: false },
 );
 
-// Only /v2 renders it, so the classic page never downloads the sheet's code.
-const StationSheet = dynamic(() => import("@/components/v2/StationSheet").then((m) => m.StationSheet), {
+// Station details load on demand.
+const StationSheet = dynamic(() => import("@/components/planner/StationSheet").then((m) => m.StationSheet), {
   ssr: false,
 });
 
@@ -117,24 +118,17 @@ function walkable(from: { lat: number; lon: number }, to: { lat: number; lon: nu
 export function HomeClient({
   children,
   networkSvg,
-  variant = "classic",
 }: {
   children?: React.ReactNode;
   /** Build-time SVG of the network, painted before the map's JS arrives. */
   networkSvg?: string;
-  /**
-   * "classic" is the shipped app (station cards on the map). "v2" is the
-   * native-feeling preview: a station tap opens its own sheet instead of the
-   * map card, and everything else is unchanged.
-   */
-  variant?: "classic" | "v2";
 }) {
-  const v2 = variant === "v2";
+  const [resume, setResume] = useState<ReturnType<typeof previousTrip>>(null);
   const [start, setStart] = useState<Station | null>(null);
   const [destination, setDestination] = useState<Station | null>(null);
   const [recentTrips, setRecentTrips] = useState<{ from: string; to: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // /v2's station sheet, and the browser-back layer that closes it.
+  // Station sheet, and the browser-back layer that closes it.
   const [stationSheet, setStationSheet] = useState<Station | null>(null);
   // Which end of the trip the search is choosing, if it is open.
   const [field, setField] = useState<SearchField | null>(null);
@@ -259,6 +253,8 @@ export function HomeClient({
     // initializer: the page is prerendered, where there's no URL to read,
     // and the header would then mismatch on hydration.
     /* eslint-disable react-hooks/set-state-in-effect */
+    const saved = previousTrip();
+    setResume(saved);
     const sharedLang = params.get("lang");
     if (sharedLang === "en" || sharedLang === "th") useLangStore.getState().setLang(sharedLang);
     if (from) {
@@ -271,7 +267,7 @@ export function HomeClient({
         else setStartPlace({ id: "shared-from", name, detail: "", kind: "place", lat, lon });
       }
     }
-    if (from && to) setSheetOpen(false);
+    if (from && to) setSheetOpen(saved?.from === from && saved.to === to);
     if (to && to.code !== from?.code) {
       setDestination(to);
       // A shared link can end at a place, not a station: restore the last
@@ -556,6 +552,8 @@ export function HomeClient({
 
   const clearRoute = () => {
     setRemotePlace(null);
+    setResume(null);
+    endTrip();
     setStart(null);
     setDestination(null);
     setStartPlace(null);
@@ -681,7 +679,7 @@ export function HomeClient({
         {!settingsReady ? null : useGoogle ? (
           <GoogleTransitMap
             onSelectStation={handleSelectStation}
-            onStationOpen={v2 || (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) ? handleStationOpen : undefined}
+            onStationOpen={(typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) ? handleStationOpen : undefined}
             onSetStart={handleSetStart}
             onSetDestination={handleSetDestination}
             startCode={startCode}
@@ -699,7 +697,7 @@ export function HomeClient({
         ) : (
           <TransitMap
             onSelectStation={handleSelectStation}
-            onStationOpen={v2 || (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) ? handleStationOpen : undefined}
+            onStationOpen={(typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches) ? handleStationOpen : undefined}
             onSetStart={handleSetStart}
             onSetDestination={handleSetDestination}
             startCode={startCode}
@@ -741,7 +739,12 @@ export function HomeClient({
               <ArrowRight size={20}/>
             </button>
           )}
-          {!planning && nearest && (
+          {!planning && resume && <button className="bt-near" onClick={() => {
+            setStart(resume.from);
+            setDestination(resume.to);
+            setSheetOpen(true);
+          }}><Navigation size={18}/><span>{th ? "เดินทางต่อ" : "Resume rail trip"}<small>{stationName(resume.from,lang)} → {stationName(resume.to,lang)}</small></span><ChevronRight size={17}/></button>}
+          {!planning && !resume && nearest && (
             <button className="bt-near" onClick={startHere} aria-label={t.nearest + ": " + stationName(nearest.station, lang) + " — " + t.startRoute}>
               <Navigation size={18} fill="currentColor"/>
               <span><strong>{stationName(nearest.station, lang)}</strong> · {shownCode(nearest.station)}
@@ -772,14 +775,15 @@ export function HomeClient({
         onClose={() => setField(null)}
         onMyLocation={field === "from" && settled ? startHere : undefined}
         onShowStation={handleSearchSelect}
-        onSelectStation={(station) => (v2 ? handleSearchSelect(station) : field === "from" ? handleSetStart(station) : handleSetDestination(station))}
+        onSelectStation={(station) => (field === "from" ? handleSetStart(station) : handleSetDestination(station))}
         onSelectPlace={(place) => (field === "from" ? startAtPlace(place) : goToPlace(place))}
       />
 
       {sheetOpen && panelState && <RoutePanel
+        key={startCode + "/" + destinationCode + "/" + selected}
         manageHistory={false}
         state={panelState}
-        userPosition={tracking}
+        userPosition={settled}
         stopAlert={stopAlert}
         options={options}
         selected={selected}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { ThaiCard } from "./ThaiCard";
 import Link from "next/link";
 import { BookmarkStation } from "./MobileNav";
 import { X } from "lucide-react";
@@ -31,7 +32,7 @@ type DragState = { code: string | null; pointerId: number | null; offset: number
 type Gesture = { pointerId: number; startY: number; lastY: number; lastAt: number; velocity: number };
 
 /**
- * The v2 station card: a native-feeling bottom sheet over the live map.
+ * The mobile station card: a native-feeling bottom sheet over the live map.
  *
  * Deliberately not modal (there is no scrim and the map keeps its gestures):
  * it is a detail panel for a pin the rider just tapped, so panning away from
@@ -209,6 +210,7 @@ export function StationSheet({
             onSetStart={onSetStart}
             onSetDestination={onSetDestination}
           />
+          <ThaiCard station={station}/>
           <Link
             prefetch={false}
             href={stationPath(station)}

@@ -5,9 +5,11 @@ import { fareText } from "@/lib/fare-text";
 import { computeFare, newFare } from "@/lib/fares";
 import type { RouteOption } from "@/lib/itinerary";
 import { goSteps } from "@/lib/go-steps";
+import { previousTrip, stepId, endTrip } from "@/lib/journey-memory";
+import { JourneyDiagram } from "./planner/JourneyDiagram";
 import { GoView } from "@/components/GoView";
 import { useFares } from "@/lib/use-fares";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { X, MapPin, ArrowRight, ChevronDown, ChevronUp, Share2, Footprints } from "lucide-react";
 import { scheduleNow, headwayLabel } from "@/lib/bts-schedule";
 import { useStationSchedule, useArrivals } from "@/lib/use-arrivals";
@@ -112,14 +114,13 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
   const open = state !== null;
   const { lang, t } = useT();
   const settings = useSettingsStore((s) => s.settings);
-  const [going, setGoing] = useState(false);
-  // A different trip starts from the overview, not mid-way through the last one.
-  const tripKey = state ? `${state.start.code}|${state.destination.code}|${selected}` : "";
-  const [goingTrip, setGoingTrip] = useState(tripKey);
-  if (goingTrip !== tripKey) {
-    setGoingTrip(tripKey);
-    setGoing(false);
-  }
+  const [activeRide, setActiveRide] = useState(0);
+  const [map, setMap] = useState(false);
+  const [saved, setSaved] = useState(() => {
+    const trip = previousTrip();
+    return trip && trip.from === state?.start && trip.to === state.destination ? trip.step : null;
+  });
+  const [going, setGoing] = useState(Boolean(saved));
   const fares = useFares(!!state?.path);
   const headingRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -290,7 +291,8 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
   // One total, walks and wait included, for every place a time is shown.
   const totalMinutes = timing?.totalMinutes ?? 0;
   const arriveAt = timing ? clockAt(firstArrivals.now + totalMinutes * 60_000, lang) : "";
-  const steps = state?.path ? goSteps(state.path, firstWalk, finalWalk) : [];
+  const route = state?.path;
+  const steps = useMemo(() => route ? goSteps(route, firstWalk, finalWalk) : [], [route, firstWalk, finalWalk]);
   const rides = steps.flatMap((step) => (step.kind === "ride" ? [step] : []));
   const firstRide = rides[0];
   const board = firstRide?.stations[0];
@@ -333,6 +335,9 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
 
   return (
     <>
+      {state && rides.length > 0 && (
+        <JourneyDiagram activeRide={going ? activeRide : 0} rides={rides} position={going ? userPosition : null} map={map} toggle={() => setMap(!map)}/>
+      )}
       {/* Always mounted so assistive tech reliably announces the change. */}
       <p className="sr-only" role="status" lang={lang}>
         {state ? t.routeFound(from, to, summary) : ""}
@@ -346,6 +351,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
           open ? "translate-y-0" : "translate-y-full"
         }`}
         style={{
+          height: rides.length && !map ? sheetMaxHeight : undefined,
           maxHeight: sheetMaxHeight,
           // A drag must track the finger exactly; resting snaps animate.
           transform: dragY > 0 ? `translateY(${dragY}px)` : undefined,
@@ -361,7 +367,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
         {state?.mode === "route" && (
           <div
             className="flex max-h-full flex-col overflow-y-auto overscroll-contain"
-            style={{ maxHeight: sheetMaxHeight }}
+            style={{ maxHeight: sheetMaxHeight, height: rides.length && !map ? "100%" : undefined }}
           >
             {/* A visible grabber that is also a real button: tapping gives
                 keyboard and switch users the same taller sheet as a drag.
@@ -420,7 +426,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                       {timing.waitMinutes != null ? t.expectedWait(timing.waitMinutes) : t.waitUnknown}
                     </p>
                   )}
-                  {state.path && <p className="text-sm text-neutral-700 dark:text-neutral-300">{t.arriveBy(arriveAt)}</p>}
+                  {state.path && !going && <p className="text-sm text-neutral-700 dark:text-neutral-300">{t.arriveBy(arriveAt)}</p>}
                 </div>
                 {state && !going && (
                   <button
@@ -487,7 +493,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                 </p>
               ))}
               {board && firstRide && (
-                <div className="my-2 border-l-4 pl-3" style={{borderColor: LINE_COLORS[firstRide.line]}}>
+                <div className="boarding-card" style={{borderLeftColor: LINE_COLORS[firstRide.line]}}>
                   <p className="text-sm font-medium">{firstWalk ? t.walk(distanceLabel(firstWalk.meters, lang)) : lang === "th" ? "ขึ้นรถที่" : "Board at"}</p>
                   <h3 className="text-xl font-bold">{stationName(board, lang)} · {shownCode(board)}</h3>
                   <p lang={alt} className="text-sm opacity-75">{stationName(board, alt)}</p>
@@ -502,7 +508,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                   </p>}
                 </div>
               )}
-              <button type="button" aria-label={t.startGo} onClick={() => setGoing(true)}
+              <button type="button" aria-label={t.startGo} onClick={() => { setGoing(true); sheetRef.current?.querySelector(".overflow-y-auto")?.scrollTo(0,0); }}
                 className="my-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 font-semibold text-white">
                 {lang === "th" ? "เริ่มนำทาง" : "Start guidance"} <ArrowRight size={18} aria-hidden />
               </button>
@@ -510,8 +516,14 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
               </div>
             )}
 
-            {going && state.path ? (
-              <GoView steps={steps} position={userPosition} onEnd={() => setGoing(false)} />
+            {going && state.path && steps.length > 0 ? (
+              <>
+                <GoView steps={steps} position={userPosition}
+                  from={state.start.code} to={state.destination.code} onRide={setActiveRide}
+                  initial={Math.max(0, steps.findIndex(step => stepId(step) === saved))}
+                  onEnd={() => { endTrip(); setSaved(null); setGoing(false); }} />
+                <div className="px-4 pb-4"><StopAlertControl alert={stopAlert}/></div>
+              </>
             ) : (
               <>
             {state.path && options.length > 1 && (
@@ -674,7 +686,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium">
                           <button
                             type="button"
-                            onClick={() => onFocusStation?.(leg.station)}
+                            onClick={() => { setMap(true); onFocusStation?.(leg.station); }}
                             className={`-my-3 min-h-11 min-w-11 rounded text-left hover:underline hover:underline-offset-2 ${isDestination ? "font-semibold" : ""}`}
                           >
                             {stationName(leg.station, lang)}

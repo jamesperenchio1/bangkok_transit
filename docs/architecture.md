@@ -80,11 +80,11 @@ On a slow connection the lines and the basemap get the bandwidth first and every
 
 Measured on emulated slow 4G (gzip, local server): the first live-times request moved from ~2 s, in the middle of the map's own download, to just after the map's first `idle`; with the geometry file unreachable the old build never drew a line and the new one draws them at the same time as normal. Preloading the MapLibre worker and its 500 KB shared module from `<head>` was tried and **rejected**: the worker's own request does not reuse the preloaded copy, so the file downloaded three times and the lines appeared later. `e2e/offline-first.spec.ts` ("the map comes first") pins the first two points; `tests/line-geometry.test.ts` pins that the committed track is connected through every station and that the stand-in is.
 
-## Preview UI: `/v2` (`app/v2/`, `components/v2/`)
+## Mobile planner
 
-The noindex mobile preview uses the same graph, map and URL parameters as the classic app. Its station and route sheets load on demand. Both routes and their lazy chunks are included in the service worker installation.
+The noindex `/v2` entry re-exports the home page to keep installed shortcuts and query strings working offline. Both routes use the same planner, station details and navigation. The station and route sheets load on demand. The journey diagram uses the same ride steps as guidance, without loading tiles.
 
-Bookmarks use station codes in `bts:bookmarks:v1`. Recent journeys use the existing trip list. Both are local to the browser.
+Bookmarks use station codes in `bts:bookmarks:v1`. Active rail guidance uses station codes, step identifier and time in `bts:guidance:1` for up to three hours. It never stores a GPS trace. Ending guidance or clearing a route removes that record.
 
 ## History and the back gesture (`lib/use-back-layer.ts`)
 

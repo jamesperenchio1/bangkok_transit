@@ -52,7 +52,7 @@ import type { GeoPosition } from "@/lib/use-geolocation";
 export interface GoogleTransitMapProps {
   onSelectStation: (station: Station) => void;
   /**
-   * /v2: a station tap opens the page's own sheet. When set, it replaces the
+   * On mobile a station tap opens the page's own sheet. When set, it replaces the
    * map card entirely (no InfoWindow is opened for that station).
    */
   onStationOpen?: (station: Station) => void;
@@ -649,7 +649,7 @@ export function GoogleTransitMap({
     hit.setAttribute("aria-label", station.nameEn);
     hit.addEventListener("click", (e) => {
       e.stopPropagation();
-      // /v2 draws its own station sheet: the tap goes there instead of a card.
+      // The mobile planner draws its own station sheet: the tap goes there instead of a card.
       if (latest.current.onStationOpen) {
         latest.current.onStationOpen(station);
         return;
@@ -892,7 +892,7 @@ export function GoogleTransitMap({
         moveTo(target, Math.max(map.getZoom() ?? 11, mapLibreToGoogleZoom(FOCUS_ZOOM_FLOOR)));
       }
     }
-    // /v2: the page's sheet replaces the map card for a searched station too.
+    // On mobile the page's sheet replaces the map card for a searched station too.
     if (latest.current.onStationOpen) latest.current.onStationOpen(focusStation);
     else openStationCard(focusStation);
     // The camera and card are driven by the pick alone; the rest is read from `latest`.

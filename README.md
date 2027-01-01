@@ -8,7 +8,7 @@
   <img src="docs/screenshot-route.png" width="270" alt="The route sheet: stops, changes, walking transfer, boarding direction and live times">
 </p>
 
-The mobile preview at `/v2` offers Explore, Journey and Saved, a draggable station sheet, local bookmarks and recent rail journeys. The installed app still launches at `/` during preview testing.
+The installed app and existing `/v2` links use one planner. Tap a station for details or a Thai station card, select a destination to see the line diagram, and start guidance for GPS progress. In-progress rail trips can be resumed for up to three hours on the same device.
 
 ## Highlights
 

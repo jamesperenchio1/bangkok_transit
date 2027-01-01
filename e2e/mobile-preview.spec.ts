@@ -9,13 +9,17 @@ test("saved stations and timetables survive an offline relaunch", async ({ page,
   await page.goto("/v2");
   await page.getByRole("button", { name: /Search stations/ }).click();
   await page.getByRole("combobox").fill("siam");
-  await page.getByRole("option").first().click();
+  await page.getByRole("button", {name:/map and live times/}).click();
   const station = page.getByRole("dialog", { name: /Siam/ });
   await station.getByRole("button", { name: "Save station" }).click();
   await expect(station.getByRole("button", { name: "Save station" })).toHaveAttribute("aria-pressed", "true");
   await page.waitForFunction(() => localStorage.getItem("bts:timetable:v1") && navigator.serviceWorker.controller);
   await context.setOffline(true);
   await expect(station.getByText("Scheduled every 6 min")).toBeVisible();
+  await station.getByRole("button", { name:"Show station in Thai" }).click();
+  await expect(page.locator(".driver-card")).toContainText("สยาม");
+  await page.keyboard.press("Escape");
+  await expect(station).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
   await page.getByRole("button", { name: /Siam.*CEN/ }).click();
@@ -48,7 +52,7 @@ test("station actions hand off to one journey sheet and back returns to the map"
   for (const [name, action] of [["Siam", "start"], ["Phaya Thai", "destination"]]) {
     await page.getByRole("button", { name: action === "start" ? /Search stations/ : /^To / }).click();
     await page.getByRole("combobox").fill(name);
-    await page.getByRole("option").first().click();
+    await page.getByRole("button", {name:/map and live times/}).click();
     await page.getByRole("button", { name: "Set " + name + " as " + action }).click();
   }
   await expect(page.getByRole("dialog")).toHaveCount(1);
@@ -85,10 +89,25 @@ test("offline map labels, airport transfer and GPS progress work together", asyn
   const trip = page.getByRole("dialog", {name:/Route from Siam/});
   await expect(trip).toContainText("Change at Phaya Thai");
   await expect(trip).toContainText("1 change");
+  await expect(page.locator(".diagram-track")).toContainText("Ratchathewi");
+  await page.getByRole("button", {name:"Next line"}).click();
+  await expect(page.locator(".diagram-track")).toContainText("Airport Rail Link");
+  await page.getByRole("button", {name:"Previous line"}).click();
+  await page.locator(".diagram-bar button").click();
+  await expect(page.locator(".journey-diagram")).toHaveCount(0);
+  await page.locator(".show-stops").click();
   await trip.getByRole("button", {name:"Start", exact:true}).click();
   await expect(trip).toContainText("2 stops to go");
   await context.setGeolocation({latitude:13.751931, longitude:100.531535, accuracy:8});
   await expect(trip).toContainText("1 stop to go");
   await expect(trip).toContainText("Next stop · Phaya Thai");
+  await trip.getByRole("button",{name:"Next step"}).click();
+  await trip.getByRole("button",{name:"Next step"}).click();
+  await expect(trip.locator(".guidance")).toContainText("Airport Rail Link");
+  await page.reload({waitUntil:"domcontentloaded"});
+  await expect(trip.locator(".guidance")).toContainText("Airport Rail Link");
+  await expect(page.locator(".diagram-track")).toContainText("Airport Rail Link");
+  await trip.getByRole("button",{name:"End",exact:true}).first().click();
+  expect(await page.evaluate(() => localStorage.getItem("bts:guidance:1"))).toBeNull();
   forgiveNetworkErrors(problems);
 });
