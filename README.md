@@ -1,6 +1,6 @@
 # Bangkok Transit
 
-**[bangkok-transit.com](https://bangkok-transit.com)** — a fast, installable map of every operating rail line in Bangkok (BTS, MRT Blue/Purple/Yellow/Pink, Gold, Airport Rail Link, SRT Red). Tap two stations to get a route with changes, walking transfers, the direction to board and a time estimate; BTS stations show live train arrivals, and BTS trains are drawn moving along the map. English and Thai.
+**[Bangkok Transit](https://bangkok-transit.com)** is an installable English and Thai rail map for Bangkok. Search stations, plan a route, see fares and check BTS arrivals when a recent operator reading is available.
 
 <p>
   <img src="docs/screenshot-station.png" width="270" alt="Siam station card with live arrivals in both directions">
@@ -8,14 +8,14 @@
   <img src="docs/screenshot-route.png" width="270" alt="The route sheet: stops, changes, walking transfer, boarding direction and live times">
 </p>
 
-Preview: **[/v2](https://bangkok-transit.com/v2)** shows the next station UI — a bottom sheet on the same map — with the classic interface unchanged (noindex, reachable by URL only).
+The mobile preview at `/v2` offers Explore, Journey and Saved, a draggable station sheet, local bookmarks and recent rail journeys. The installed app still launches at `/` during preview testing.
 
 ## Highlights
 
 - **Costs don't grow with users.** Live arrivals are polled once, centrally, by a single Cloudflare Durable Object and published as one JSON file behind the CDN. A thousand riders cost the same as one — everything fits Cloudflare's free tier with wide margins ([cost model](docs/architecture.md#cost-model)).
-- **Honest live data.** Countdowns run on the server's clock (corrected from `Date`/`Age` headers), so a phone with a wrong clock still counts down right. If updates stall, the last-known times stay up with their age in amber instead of vanishing; past an hour the countdowns are spent, so the card says the feed paused and lets the published timetable answer rather than claiming *unavailable*. If the source API is down, the app says so.
+- **Operator arrivals.** Only current BTS readings drive countdowns. The app hides them offline, during an outage or once expired. Published frequencies and first and last departures are saved separately. Train positions are never inferred on the map.
 - **An honest trip total.** Door-to-door time includes the wait for the first train — live when BTS data is fresh, otherwise the published headway — and the sheet warns when a trip is outside service hours or near the last train.
-- **Works offline.** After one visit the app shell, route data and the rail-network basemap are cached on the device (service worker precache + a one-time background map warm-up), so it opens instantly with no connection and routing, search, the map and station cards all keep working. Only live times pause, with an "Offline" notice. Well-known places (malls, hospitals, airports, attractions) are bundled and searchable offline; Google Places is only the opt-in fallback.
+- **Offline travel.** Allow the service worker to finish installing online. Both map routes, the rail graph, search, fare data and offline chunks are precached. Street detail depends on background download coverage. Check Settings for offline map downloads. Walking geometry for new place destinations still needs a network connection and an enabled Routes API key.
 - **"Your station" alert.** Turn on *Alert me near my stop* in the route sheet to get a chime, vibration and on-screen/screen-reader alert N stops before (0–3) and at your destination, optionally at line changes. It runs entirely on-device from GPS, so it works offline (keep the screen on; GPS is weak underground). The chime is requested as a playback sound so the iPhone silent switch does not mute it; iPhones have no web vibration API, so there it is sound and on-screen only.
 - **Accessible.** WCAG 2.2 AA target: zoomable page, skip link and landmarks, a keyboard/screen-reader station list as an alternative to the map canvas, an ARIA combobox search, a labelled route dialog with announcements, contrast-checked colours, 44 px targets, reduced-motion support (one rule covers every animation), text (not colour alone) for lines, and axe checks in the e2e suite.
 - **Feels direct.** The route draws itself from origin to destination, walks are round dots, the route sheet drags between snaps, and tapping a station highlights it, lists its lines and keeps its card on screen — on the default map and the optional Google one ([motion and interaction](docs/architecture.md#motion-and-interaction-libmotionts-librouterevealts-appglobalscss)).

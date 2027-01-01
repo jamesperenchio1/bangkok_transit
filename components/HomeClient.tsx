@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, ArrowRight, WifiOff } from "lucide-react";
+import { AlertTriangle, ArrowRight, Search, WifiOff } from "lucide-react";
 import { stationsByCode, type Station } from "@/data/stations";
-import { fareText, RoutePanel, type RoutePanelState } from "@/components/RoutePanel";
+import { MobileNav } from "@/components/v2/MobileNav";
+import { useBackLayer } from "@/lib/use-back-layer";
+import { fareText } from "@/lib/fare-text";
+import type { RoutePanelState } from "@/components/RoutePanel";
 import { StationSearch, type SearchField } from "@/components/StationSearch";
 import { TripBar } from "@/components/planner/TripBar";
 import { Chips, chipClass, HomeDock, NearestChip, WhereTo } from "@/components/planner/HomeDock";
@@ -40,6 +43,7 @@ import { tapFeedback } from "@/lib/haptics";
 // only when the rider has chosen it, so a default visit never loads Google.
 if (typeof window !== "undefined") void fetchLineGeometry();
 
+const RoutePanel = dynamic(() => import("./RoutePanel").then(m => m.RoutePanel), { ssr: false });
 const TransitMap = dynamic(() => import("@/components/TransitMap").then((m) => m.TransitMap), {
   ssr: false,
 });
@@ -159,16 +163,17 @@ export function HomeClient({
   // once geolocation settles, never from a guessed position.
   const [nearRequested, setNearRequested] = useState(false);
 
-  // /v2's station sheet pushes and releases its own back-layer entry (see
-  // components/v2/StationSheet.tsx) - registering one here as well would make
-  // a single back press walk two history entries.
+  useBackLayer(v2 && Boolean(stationSheet || (sheetOpen && start && destination)), () => {
+    setStationSheet(null);
+    setSheetOpen(false);
+  });
 
   // Recent trips (localStorage)
   useEffect(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("bts:trips:v1") || "[]");
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
-      if (Array.isArray(raw)) setRecentTrips(raw.slice(0, 8));
+      if (Array.isArray(raw)) setRecentTrips(raw.filter(tr => tr && stationsByCode.has(tr.from) && stationsByCode.has(tr.to)).slice(0, 8));
     } catch {}
   }, []);
   useEffect(() => {
@@ -196,7 +201,8 @@ export function HomeClient({
     // once the first view is drawn (or after a short cap, so a hung basemap
     // host can't hold live times back for good).
     let cancelled = false;
-    void whenMapPainted().then(() => {
+    if (!navigator.onLine) startArrivalsPolling();
+    void whenMapPainted(1500).then(() => {
       if (cancelled) return;
       startArrivalsPolling();
       scheduleOfflineWarm();
@@ -522,12 +528,11 @@ export function HomeClient({
     setSheetOpen(false);
   };
 
-  // /v2: a station tap opens the native sheet instead of a map card. The sheet
-  // stays open after Start/Destination is set, so the rider sees their choice
-  // land on it. The route sheet is left alone on purpose: closing it here would
-  // race its history entry against the sheet's new one, and the station sheet
-  // is simply drawn above it.
-  const handleStationOpen = (station: Station) => setStationSheet(station);
+  const handleStationOpen = (station: Station) => {
+    setSheetOpen(false);
+    setField(null);
+    setStationSheet(station);
+  };
 
   const clearRoute = () => {
     setStart(null);
@@ -581,7 +586,7 @@ export function HomeClient({
   const toLabel = destination ? (destinationPlace?.name ?? stationName(destination, lang)) : null;
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className={v2 ? "bt-mobile flex flex-1 flex-col" : "flex flex-1 flex-col"}>
       <a
         href="#map"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[2000] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-neutral-900 focus:shadow-lg dark:focus:bg-neutral-900 dark:focus:text-white"
@@ -604,7 +609,14 @@ export function HomeClient({
           </>
         ) : (
           <div className="flex min-h-12 items-center gap-1">
-            <h1 className="min-w-0 flex-1 truncate px-1 text-base font-semibold">{t.appTitle}</h1>
+            {v2 ? (
+              <>
+                <h1 className="sr-only">{t.appTitle}</h1>
+                <button className="bt-search min-w-0 flex-1" aria-label={t.searchStations} onClick={() => setField("to")}>
+                  <Search size={17} aria-hidden="true" />{lang === "th" ? "ไปที่ไหน" : "Where to?"}
+                </button>
+              </>
+            ) : <h1 className="min-w-0 flex-1 truncate px-1 text-base font-semibold">{t.appTitle}</h1>}
             <LangToggle />
             <SettingsMenu />
           </div>
@@ -682,7 +694,7 @@ export function HomeClient({
         {!hasRoute && <MapLegend />}
       </main>
 
-      {!(sheetOpen && hasRoute) && (
+      {!v2 && !(sheetOpen && hasRoute) && (
         <HomeDock>
           {geoError === "denied" && (
             <p role="status" className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
@@ -754,17 +766,44 @@ export function HomeClient({
         </HomeDock>
       )}
 
+      {v2 && (
+        <>
+          {walkOnly !== null && <p role="status" className="p-2 text-center">{t.walkOnly(distanceLabel(walkOnly, lang))}</p>}
+          {nearest && !planning && (
+            <button className="min-h-11 text-sm" onClick={startHere}>
+              {t.nearest}: {stationName(nearest.station, lang)} · {distanceLabel(nearest.meters)}
+            </button>
+          )}
+          <MobileNav
+            trips={recentTrips}
+            active={sheetOpen && hasRoute}
+            onExplore={() => { setSheetOpen(false); setStationSheet(null); }}
+            onJourney={() => hasRoute ? setSheetOpen(true) : setField(destination ? "from" : "to")}
+            onStation={handleSearchSelect}
+            onTrip={(from, to) => {
+              setNearRequested(false);
+              setFromMe(false);
+              setStartPlace(null);
+              setDestinationPlace(null);
+              setStart(from);
+              setDestination(to);
+              setSheetOpen(true);
+            }}
+          />
+        </>
+      )}
       <StationSearch
         field={field}
         onClose={() => setField(null)}
         onMyLocation={field === "from" && settled ? startHere : undefined}
         onShowStation={handleSearchSelect}
-        onSelectStation={(station) => (field === "from" ? handleSetStart(station) : handleSetDestination(station))}
+        onSelectStation={(station) => (v2 ? handleSearchSelect(station) : field === "from" ? handleSetStart(station) : handleSetDestination(station))}
         onSelectPlace={(place) => (field === "from" ? startAtPlace(place) : goToPlace(place))}
       />
 
-      <RoutePanel
-        state={sheetOpen ? panelState : null}
+      {sheetOpen && panelState && <RoutePanel
+        manageHistory={!v2}
+        state={panelState}
         userPosition={position}
         stopAlert={stopAlert}
         options={options}
@@ -775,15 +814,15 @@ export function HomeClient({
         onUseLines={(lines) =>
           useSettingsStore.getState().update({ unusedLines: unusedLines.filter((l) => !lines.includes(l)) })
         }
-      />
-      {v2 && (
+      />}
+      {v2 && stationSheet && (
         <StationSheet
           station={stationSheet}
           onClose={() => setStationSheet(null)}
           startCode={startCode}
           destinationCode={destinationCode}
-          onSetStart={handleSetStart}
-          onSetDestination={handleSetDestination}
+          onSetStart={(station) => { setStationSheet(null); handleSetStart(station); }}
+          onSetDestination={(station) => { setStationSheet(null); handleSetDestination(station); }}
         />
       )}
       {children}

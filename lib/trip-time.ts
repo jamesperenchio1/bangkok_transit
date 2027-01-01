@@ -74,7 +74,11 @@ function serviceWarnings(path: PathResult, offsetMinutes: number, now: number | 
 
 /** The first ride leg is the one whose wait matters: changes already carry the router's change penalty. */
 export function firstRideLeg(path: PathResult) {
-  return path.legs.find((leg) => leg.mode === "ride" && leg.line) ?? null;
+  // The incoming hop owns the line. The preceding station owns boardToward.
+  const index = path.legs.findIndex(leg => leg.mode === "ride" && leg.line);
+  if (index < 0) return null;
+  const ride = path.legs[index];
+  return index === 0 ? ride : { ...path.legs[index - 1], line: ride.line };
 }
 
 /**

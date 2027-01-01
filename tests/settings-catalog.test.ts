@@ -6,7 +6,6 @@ const catalogs: Record<SectionId, () => Promise<{ rows: Row[] }>> = {
   general: () => import("@/components/settings/catalog/general"),
   map: () => import("@/components/settings/catalog/map"),
   lines: () => import("@/components/settings/catalog/lines"),
-  trains: () => import("@/components/settings/catalog/trains"),
   live: () => import("@/components/settings/catalog/live"),
   routing: () => import("@/components/settings/catalog/routing"),
   alerts: () => import("@/components/settings/catalog/alerts"),

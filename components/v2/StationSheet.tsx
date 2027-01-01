@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { BookmarkStation } from "./MobileNav";
 import { X } from "lucide-react";
 import { shownCode, stationPath, type Station } from "@/data/stations";
 import { StationActions } from "@/components/StationActions";
@@ -11,7 +12,6 @@ import { LineChips } from "@/components/LineChips";
 import { readableTextColor } from "@/lib/line-colors";
 import { stationLineColor } from "@/lib/map-data";
 import { stationName, useT } from "@/lib/i18n";
-import { useBackLayer } from "@/lib/use-back-layer";
 
 export type StationSheetProps = {
   station: Station | null;
@@ -59,8 +59,6 @@ export function StationSheet({
   const code = station?.code ?? null;
   const offset = drag.code === code ? drag.offset : 0;
   const dragging = drag.code === code && drag.pointerId !== null;
-
-  useBackLayer(Boolean(station), onClose);
 
   useEffect(() => {
     if (!station) return;
@@ -182,6 +180,7 @@ export function StationSheet({
                 {(lang === "en" ? station.nameTh : station.nameEn) || station.nameEn}
               </p>
             </div>
+            <BookmarkStation key={station.code} code={station.code} />
             <button
               onClick={onClose}
               aria-label={t.close}
@@ -211,24 +210,19 @@ export function StationSheet({
             onSetDestination={onSetDestination}
           />
           <Link
+            prefetch={false}
             href={stationPath(station)}
-            className="mt-2 inline-block text-[11px] font-medium text-green-800 underline underline-offset-2 dark:text-green-400"
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-neutral-700 underline underline-offset-2 dark:text-neutral-300"
           >
             {t.stationPage}
           </Link>
-          <div className="mt-3">
+          <div>
             <ReportIssue
               trigger="link"
               initialCategory="station"
               context={{ focusStationCode: station.code, lang }}
               label={t.reportContextual}
             />
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-neutral-200 pt-2 text-[11px] text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
-            <span>v2 preview · station sheet</span>
-            <Link href="/" className="font-medium underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200">
-              Classic app
-            </Link>
           </div>
         </div>
       </section>

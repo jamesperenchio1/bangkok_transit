@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { agedArrivals, documentWith, expect, liveDocument, mapReady, openStationCard, serveArrivals, test } from "./fixtures";
+import { agedArrivals, documentWith, expect, liveDocument, MIDDAY, mapReady, openStationCard, serveArrivals, test } from "./fixtures";
 
 // The basemap is third-party raster/vector content drawn on a canvas and the
 // canvas is not ours; everything else, MapLibre's own controls included,
@@ -100,11 +100,12 @@ test.describe("accessibility", () => {
     await audit(page);
   });
 
-  test("a last-known station card (amber text) keeps its contrast", async ({ page }) => {
+  test("an expired station card keeps its contrast", async ({ page }) => {
+    await page.clock.install({ time: MIDDAY });
     await serveArrivals(page, () => documentWith(agedArrivals("CEN", 5 * 60_000)));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/last known/)).toBeVisible();
+    await expect(card.getByText(/Live times unavailable/)).toBeVisible();
     await audit(page);
   });
 

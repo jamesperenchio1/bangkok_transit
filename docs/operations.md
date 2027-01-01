@@ -109,8 +109,8 @@ Poller logs (`console.warn("upstream failures")`, state transitions) are in the 
 | --- | --- | --- |
 | "BTS live times are unavailable" in the app | `poll.lastError` / logs, then `curl -s https://ubuntu-server.tailbf681c.ts.net/health` | `{"ok":true}` but `403` from the upstream: the origin is refusing the home line's address (or changed again) — nothing to do but wait, or move the relay. `401`: `RELAY_KEY` ≠ `/etc/bts-relay.env`. No health answer: `systemctl status bts-relay tailscaled` on the home server (see `server/relay/README.md`). The poller recovers by itself on the first successful probe. |
 | Times old everywhere, `status` ok, `poll.at` old during the day | Logs for errors; does the alarm exist? | The cron watchdog should re-arm within a minute. Redeploying the poller also restarts it. |
-| `· last known` on every card | `poll.everyMs` in `arrivals.json` | Normal when `poll.at` is older than `everyMs` plus a minute or two: the client's freshness window is derived from the published cadence (about 6 min per station). After 01:15 no new poll is written until 04:45, so a whole night of `poll.at` is expected there; the cards answer from the timetable meanwhile. It is a fault only when `poll.at` is much older than that during service. |
-| "Live times paused since 14:05" on a card | `poll.at` and `status` in `arrivals.json` | The feed has held the same reading for over an hour while the timetable says trains are running. That is an outage the alert should already have reported; check the relay and the upstream as in the row above. The card is deliberately not blank — it keeps the last real reading with its age until six hours pass. |
+| Missing countdown | Check the station timestamp, direction, poll cadence and upstream state | Stale readings and carried platforms are suppressed. |
+| Missing timetable | Check `schedule[code]` in the shared document | Confirm a valid schedule was downloaded before offline use. |
 | No live times at all, console shows a CORS error | `check-live` (ACAO header count, exposed headers) | Remove any CORS policy from the R2 bucket; check the Transform Rule. |
 | `check-live`: not edge-cached | `cf-cache-status` on `live.` | Restore the Cache Rule. |
 | A deploy broke the site | Workers → `bangkok-transit` → Deployments | Roll back to the previous version there, then fix forward. |
@@ -136,7 +136,7 @@ The service worker no longer takes over mid-session. After a deploy, an open tab
 4. Confirm `https://bangkok-transit.com/` still opens the classic popup card, and that `/v2` is not linked from `/` or the sitemap.
 5. View source / DevTools: `/v2` must carry `noindex`; it must make no new origin request and add no server work.
 
-It is a preview to **delete once the decision is made** (see `docs/architecture.md` → *Preview UI*): remove `app/v2/`, `components/v2/` and its copy, and leave the shared helpers alone. Do not link it from the app or add it to the sitemap while it exists.
+Before promoting the preview, test a bookmarked station in airplane mode, confirm that the published timetable survives reload and verify a journey in each direction from Siam.
 
 ### Triaging a performance-budget failure
 

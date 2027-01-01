@@ -279,9 +279,9 @@ function formatSize(bytes: number): string {
 
 async function readSavedMap(): Promise<SavedMap | null> {
   try {
-    const { OFFLINE_DONE_KEY, OFFLINE_OVERVIEW_KEY } = await import("@/lib/offline-warm");
-    const full = localStorage.getItem(OFFLINE_DONE_KEY) !== null;
-    const overview = localStorage.getItem(OFFLINE_OVERVIEW_KEY) !== null;
+    const { OFFLINE_DONE_KEY, OFFLINE_OVERVIEW_KEY, hasSavedMap } = await import("@/lib/offline-warm");
+    const full = await hasSavedMap(OFFLINE_DONE_KEY);
+    const overview = !full && await hasSavedMap(OFFLINE_OVERVIEW_KEY);
     if (!full && !overview) return null;
     // Not every browser has the storage API; estimate and persisted are both optional.
     const estimate = await navigator.storage?.estimate?.();
@@ -365,6 +365,8 @@ function Action({ row, lang }: { row: Extract<Row, { kind: "action" }>; lang: La
         await caches.delete("openfreemap-tiles");
         const { OFFLINE_DONE_KEY, OFFLINE_OVERVIEW_KEY } = await import("@/lib/offline-warm");
         localStorage.removeItem(OFFLINE_DONE_KEY);
+        localStorage.removeItem(OFFLINE_DONE_KEY + ":resources");
+        localStorage.removeItem(OFFLINE_OVERVIEW_KEY + ":resources");
         localStorage.removeItem(OFFLINE_OVERVIEW_KEY);
         setStatus(t.mapDeleted);
       } catch {

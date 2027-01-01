@@ -11,10 +11,9 @@ import { stationName, useT } from "@/lib/i18n";
 import { stationLineColor } from "@/lib/map-data";
 import type { Place } from "@/lib/google-places";
 import type { PathOptions } from "@/lib/transit-graph";
-import type { TrainDescription } from "@/lib/train-model";
 
 /**
- * The cards both maps open - a station, a picked place, a live train. They are
+ * The cards both maps open - a station or a picked place. They are
  * plain React with no map library in sight; MapLibre mounts them in a Popup
  * and Google in an InfoWindow, each as its own React root (which is why the
  * language lives in a Zustand store and not in context).
@@ -74,23 +73,6 @@ export function StationCard({ station, ...route }: { station: Station } & CardRo
         context={{ focusStationCode: station.code, lang }}
         label={t.reportContextual}
       />
-    </div>
-  );
-}
-
-/** A live train: its number, where it is heading and the next stop. The text comes from lib/train-model.ts. */
-export function TrainCard({ trainNo, text }: { trainNo: string; text: TrainDescription }) {
-  return (
-    <div className="flex flex-col gap-0.5 py-0.5">
-      <div className="flex items-center gap-2">
-        {/* Neutral, like the train itself: the line is already clear from the track it's on. */}
-        <span className="shrink-0 rounded bg-neutral-800 px-1.5 py-0.5 text-xs font-semibold text-white dark:bg-neutral-200 dark:text-neutral-900">
-          {trainNo}
-        </span>
-        <span className="text-sm font-semibold">{text.title}</span>
-      </div>
-      <div className="text-sm">{text.toward}</div>
-      {text.next && <div className="text-xs text-neutral-600 dark:text-neutral-300">{text.next}</div>}
     </div>
   );
 }

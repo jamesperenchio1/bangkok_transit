@@ -40,7 +40,7 @@ export function StationActions({
             onSetDestination(station);
           }}
           aria-label={t.destinationStationLabel(stationName(station, lang))}
-          className="min-h-12 flex-[1.4] rounded-full bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
+          className="min-h-12 flex-[1.4] rounded-xl bg-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:opacity-80"
         >
           {isDestination || pickedKind === "destination" ? `${t.goHere} ✓` : t.goHere}
         </button>
@@ -50,7 +50,7 @@ export function StationActions({
             onSetStart(station);
           }}
           aria-label={t.startStationLabel(stationName(station, lang))}
-          className="min-h-12 flex-1 rounded-full border-2 border-green-700 bg-white px-3 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 dark:bg-neutral-900 dark:text-green-400 dark:hover:bg-neutral-800"
+          className="min-h-12 flex-1 rounded-xl border-2 border-neutral-400 bg-white px-3 py-2 text-sm font-semibold text-neutral-900 hover:bg-neutral-100 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
         >
           {isStart || pickedKind === "start" ? `${t.startHere} ✓` : t.startHere}
         </button>
