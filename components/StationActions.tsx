@@ -30,14 +30,14 @@ export function StationActions({
         <button
           onClick={() => onSetStart(station)}
           aria-label={t.startStationLabel(stationName(station, lang))}
-          className="min-h-11 flex-1 rounded-full bg-green-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-800"
+          className="min-h-11 flex-1 rounded-xl bg-neutral-900 dark:bg-neutral-100 dark:text-neutral-950 px-3 py-1.5 text-sm font-semibold text-white hover:bg-neutral-700"
         >
           {isStart ? `${t.start} ✓` : t.start}
         </button>
         <button
           onClick={() => onSetDestination(station)}
           aria-label={t.destinationStationLabel(stationName(station, lang))}
-          className="min-h-11 flex-1 rounded-full border border-green-700 bg-white px-3 py-1.5 text-xs font-semibold text-green-800 hover:bg-green-50 dark:bg-neutral-900 dark:text-green-400 dark:hover:bg-neutral-800"
+          className="min-h-11 flex-1 rounded-xl border border-neutral-400 bg-white px-3 py-1.5 text-sm font-semibold text-neutral-900 hover:bg-neutral-100 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
         >
           {isDestination ? `${t.destination} ✓` : t.destination}
         </button>

@@ -4,6 +4,7 @@ import { useSettingsStore } from "@/lib/settings-store";
 import { create } from "zustand";
 import { ageMs, isShowable, isValidArrivals, type Arrivals } from "./bts";
 import { ARRIVALS_URL } from "./arrivals-url";
+import { readSchedules, saveSchedules } from "./offline-schedule";
 import type { ScheduleMap } from "./bts-schedule";
 import {
   carryOverPlatforms,
@@ -97,6 +98,7 @@ interface ArrivalsStore {
   clockOffsetMs: number;
   /** True once this tab has heard back from (or failed to reach) the server at least once. */
   settled: boolean;
+  connected: boolean;
   /** The upstream API's health per the latest document (null until known, or from an older poller). */
   upstream: UpstreamState | null;
   /**
@@ -223,6 +225,7 @@ export const useArrivalsStore = create<ArrivalsStore>((set) => ({
   map: {},
   clockOffsetMs: 0,
   settled: false,
+  connected: false,
   upstream: null,
   offline: false,
   poll: null,
@@ -248,7 +251,7 @@ export function startArrivalsPolling() {
     useArrivalsStore.getState().setMap(seeded);
   }
 
-  useArrivalsStore.setState({ offline: !navigator.onLine });
+  useArrivalsStore.setState({ offline: !navigator.onLine, schedule: readSchedules() });
 
   let fastPolls = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -300,9 +303,9 @@ export function startArrivalsPolling() {
     let answered = false;
     // No connection: don't fire a request that can only fail (it would just
     // wake the radio and log errors). The `online` event resumes polling at
-    // once; the held last-known times keep counting down meanwhile.
+    // once. Only the published timetable remains available meanwhile.
     if (!navigator.onLine) {
-      useArrivalsStore.setState({ offline: true, settled: true });
+      useArrivalsStore.setState({ connected: false, offline: true, settled: true });
       inFlight = false;
       if (!document.hidden) timer = setTimeout(poll, baseMs);
       return;
@@ -319,7 +322,7 @@ export function startArrivalsPolling() {
       if (res.ok) {
         const json = (await res.json()) as Partial<ArrivalsDocument> & { arrivals?: Record<string, unknown> };
         answered = true;
-        useArrivalsStore.setState({ upstream: json.status?.state ?? null, offline: false, poll: json.poll ?? null });
+        useArrivalsStore.setState({ upstream: json.status?.state ?? null, connected: navigator.onLine, offline: !navigator.onLine, poll: json.poll ?? null });
 
         const measured = serverNowFrom(res);
         if (measured !== null) {
@@ -343,7 +346,8 @@ export function startArrivalsPolling() {
         // The published timetable rides in the same document; it changes
         // rarely, so the store simply keeps the latest copy.
         if (json.schedule && typeof json.schedule === "object") {
-          useArrivalsStore.getState().setSchedule(json.schedule as ScheduleMap);
+          const schedule = saveSchedules(json.schedule);
+          if (schedule) useArrivalsStore.getState().setSchedule(schedule);
         }
         writeSnapshot(next);
         // "Complete" comes from the server: the latest shared poll finished.
@@ -354,12 +358,13 @@ export function startArrivalsPolling() {
     } catch {
       // Network hiccup or timeout: keep showing what's held (its age is shown
       // on the card); renders still drop anything past MAX_SHOW_AGE_MS.
-      if (!navigator.onLine) useArrivalsStore.setState({ offline: true });
+      if (!navigator.onLine) useArrivalsStore.setState({ connected: false, offline: true });
     } finally {
       inFlight = false;
       if (!useArrivalsStore.getState().settled) useArrivalsStore.setState({ settled: true });
     }
 
+    if (!answered) useArrivalsStore.setState({ connected: false });
     // The fast burst is a one-off for a cold first load, and ends for good
     // the first time the snapshot comes back complete. It is never reset:
     // otherwise one station that stays missing (its upstream call keeps
@@ -387,7 +392,7 @@ export function startArrivalsPolling() {
     useArrivalsStore.setState({ offline: false });
     resume();
   });
-  window.addEventListener("offline", () => useArrivalsStore.setState({ offline: true }));
+  window.addEventListener("offline", () => useArrivalsStore.setState({ connected: false, offline: true }));
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) resume();
   });

@@ -196,14 +196,39 @@ function writeKey(key: string, value: string): void {
   }
 }
 
+// Check actual cache entries, since a localStorage timestamp survives tile
+// eviction. A single keys() avoids reading hundreds of response bodies.
+async function hasTiles(required: string[]): Promise<boolean> {
+  if (!required.length || !("caches" in window)) return false;
+  const cache = await caches.open("openfreemap-tiles");
+  const present = new Set((await cache.keys()).map(request => request.url));
+  return required.every(url => present.has(url));
+}
+
+export async function hasSavedMap(key: string): Promise<boolean> {
+  const at = readKey(key);
+  if (!at) return false;
+  try {
+    const urls = JSON.parse(readKey(key + ":resources") || "[]");
+    if (Number(at) > Date.now() - 89 * 86400000 && Array.isArray(urls) && await hasTiles(urls)) return true;
+    localStorage.removeItem(key);
+    localStorage.removeItem(key + ":resources");
+  } catch {
+    // Storage may be unavailable. Never promise an unverified download.
+  }
+  return false;
+}
+
 async function warm(mode: "full" | "overview", onProgress?: (progress: WarmProgress) => void): Promise<WarmResult> {
   // Same flags as MapLibre's own requests (CORS, no credentials) so the
   // cache entries are reused rather than duplicated.
   // priority "low": this is a background download, and must never queue ahead
   // of a tile the rider's own panning needs.
+  const required = new Set<string>();
   const get = async (url: string) => {
     const res = await fetch(url, { mode: "cors", credentials: "omit", priority: "low" });
     if (!res.ok) throw new Error(String(res.status));
+    required.add(new URL(url).href);
     return res;
   };
 
@@ -240,18 +265,14 @@ async function warm(mode: "full" | "overview", onProgress?: (progress: WarmProgr
   }
 
   const vector = Object.values(style.sources ?? {}).find((s) => s.type === "vector" && s.url);
-  if (vector?.url) {
-    const tilejson = (await (await get(vector.url)).json()) as { tiles?: string[] };
-    const template = tilejson.tiles?.[0];
-    if (template) {
-      const tileUrl = ([z, x, y]: [number, number, number]) =>
-        template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
-      // Overview first, then street level, so progress moves through the map
-      // the way it is built: the whole network, then around every station.
-      for (const tile of OVERVIEW_ZOOMS.flatMap(overviewTiles)) urls.push({ url: tileUrl(tile), phase: "overview" });
-      if (mode === "full") for (const tile of detailTiles()) urls.push({ url: tileUrl(tile), phase: "detail" });
-    }
-  }
+  if (!vector?.url) throw new Error("Missing map tile source");
+  const tilejson = (await (await get(vector.url)).json()) as { tiles?: string[] };
+  const template = tilejson.tiles?.[0];
+  if (!template) throw new Error("Missing tile URL");
+  const tileUrl = ([z, x, y]: [number, number, number]) =>
+    template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+  for (const tile of OVERVIEW_ZOOMS.flatMap(overviewTiles)) urls.push({ url: tileUrl(tile), phase: "overview" });
+  if (mode === "full") for (const tile of detailTiles()) urls.push({ url: tileUrl(tile), phase: "detail" });
 
   // Progress is counted, never guessed: one step per request that actually
   // finished - including a tile that 404s (empty sea/edges) and one that fails.
@@ -267,6 +288,7 @@ async function warm(mode: "full" | "overview", onProgress?: (progress: WarmProgr
   const failed = await mapPool(urls, async (request) => {
     try {
       const res = await fetch(request.url, { mode: "cors", credentials: "omit", priority: "low" });
+      if (res.status === 200) required.add(new URL(request.url).href);
       if (!res.ok && res.status !== 404 && res.status !== 204) throw new Error(String(res.status));
     } finally {
       done += 1;
@@ -274,7 +296,20 @@ async function warm(mode: "full" | "overview", onProgress?: (progress: WarmProgr
       onProgress?.({ done, total, phase });
     }
   });
-  if (failed === 0) writeKey(mode === "full" ? DONE_KEY : OFFLINE_OVERVIEW_KEY, String(Date.now()));
+  if (failed === 0) {
+    const key = mode === "full" ? DONE_KEY : OFFLINE_OVERVIEW_KEY;
+    // Serwist writes asynchronously after responding to the last fetch.
+    const resources = [...required];
+    for (const ms of [0, 150, 600, 1500]) {
+      if (ms) await new Promise(resolve => setTimeout(resolve, ms));
+      if (await hasTiles(resources)) {
+        writeKey(key + ":resources", JSON.stringify(resources));
+        writeKey(key, String(Date.now()));
+        return { total, done, failed };
+      }
+    }
+    throw new Error("Offline map incomplete");
+  }
   return { total, done, failed };
 }
 
@@ -378,17 +413,16 @@ function whenIdle(task: () => void, delayMs: number): void {
 /** Call once from the page. Safe to call repeatedly. */
 export function scheduleOfflineWarm(): void {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
-  if (readKey(DONE_KEY)) {
-    void requestPersistence();
-    return;
-  }
-  // No full set yet: a light one may be waiting to be completed on Wi-Fi.
-  watchForFullWarm();
   const start = async () => {
+    if (await hasSavedMap(DONE_KEY)) {
+      void requestPersistence();
+      return;
+    }
+    watchForFullWarm();
     const mode = currentWarmMode();
     if (mode === "skip") return;
     // The light pass is done once; only Wi-Fi (the full set) goes further.
-    if (mode === "overview" && readKey(OFFLINE_OVERVIEW_KEY)) return;
+    if (mode === "overview" && await hasSavedMap(OFFLINE_OVERVIEW_KEY)) return;
     // Wait for the worker to control the page, or the fetches would go
     // straight to the network and never be cached.
     await navigator.serviceWorker.ready;

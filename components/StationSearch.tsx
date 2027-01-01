@@ -22,6 +22,8 @@ export interface StationSearchProps {
    * own open state.
    */
   closeSignal?: number;
+  wide?: boolean;
+  buttonRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
 /** One keyboard-navigable list: stations first, then places found online. */
@@ -157,13 +159,14 @@ function SearchResultEta({ station }: { station: Station }) {
 const RECENTS_KEY = "bts:search-recents:v1";
 type RecentEntry = { kind: "station"; code: string } | { kind: "place"; place: Place };
 
-export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: StationSearchProps) {
+export function StationSearch({ onSelectStation, onSelectPlace, closeSignal, wide, buttonRef }: StationSearchProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recents, setRecents] = useState<Item[]>([]);
   const { lang, t } = useT();
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const localButton = useRef<HTMLButtonElement>(null);
+  const triggerRef = buttonRef ?? localButton;
   const listId = useId();
 
   // The full list by line, shown while the box is empty: the old separate
@@ -350,15 +353,16 @@ export function StationSearch({ onSelectStation, onSelectPlace, closeSignal }: S
   };
 
   return (
-    <div className="relative shrink-0">
+    <div className={wide ? "relative min-w-0 flex-1" : "relative shrink-0"}>
       <button
         ref={triggerRef}
         onClick={() => (open ? close() : setOpen(true))}
         aria-label={open ? t.closeSearch : t.searchStations}
         aria-expanded={open}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        className={wide ? "bt-search" : "inline-flex h-11 w-11 items-center justify-center rounded-full border border-neutral-300 text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"}
       >
         {open ? <X size={16} aria-hidden="true" /> : <Search size={16} aria-hidden="true" />}
+        {wide && <span className="truncate">{lang === "th" ? "ไปที่ไหน" : "Where to?"}</span>}
       </button>
 
       {open && (

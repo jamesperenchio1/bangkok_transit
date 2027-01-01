@@ -4,14 +4,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { stations, type LineKey, type Station } from "@/data/stations";
 import { LocateButton } from "@/components/LocateButton";
-import { PlaceCard, StationCard, TrainCard } from "@/components/map-cards";
+import { PlaceCard, StationCard } from "@/components/map-cards";
 import { createTransitLayer, textWidth, type TransitLayer } from "@/components/google-layer";
-import { serverNow, useArrivalsStore } from "@/lib/arrivals-store";
 import { googleMapStyles } from "@/lib/google-map-style";
 import { loadGoogleMaps } from "@/lib/google-maps";
 import type { Place } from "@/lib/google-places";
-import { useT, strings, useLangStore } from "@/lib/i18n";
-import { labelFontSize, layoutLabels, type LabelAnchor, type LabelCandidate, type Rect } from "@/lib/label-layout";
+import { useT, strings } from "@/lib/i18n";
+import { labelFontSize, layoutLabels, type LabelAnchor, type LabelCandidate } from "@/lib/label-layout";
 import { LINE_COLORS } from "@/lib/line-colors";
 import {
   fetchLineGeometry,
@@ -20,8 +19,7 @@ import {
   stationLineSegments,
   type LineSegments,
 } from "@/lib/line-geometry";
-import { estimateTrains, routeHops, trainOnRoute, type TrainEstimate } from "@/lib/live-trains";
-import { markMapPainted, whenMapPainted } from "@/lib/map-ready";
+import { markMapPainted } from "@/lib/map-ready";
 import {
   ENDPOINT_COLOR,
   FOCUS_PADDING,
@@ -45,19 +43,6 @@ import {
 import { motionDuration, useSettingsStore } from "@/lib/settings-store";
 import type { PathOptions, PathResult } from "@/lib/transit-graph";
 import type { FinalWalk } from "@/lib/place-station";
-import {
-  TRAIN_FRAME_MS,
-  TRAIN_LABEL_ZOOM,
-  TRAIN_SIZE_FACTOR,
-  TRAIN_SLOW_FRAME_MS,
-  TRAIN_TAP_RADIUS_PX,
-  TRAIN_ARROW_PATH,
-  TRAIN_ICON_SIZE,
-  createTrainPlacer,
-  describeTrain,
-  summariseTrain,
-  trainScale,
-} from "@/lib/train-model";
 import type { GeoPosition } from "@/lib/use-geolocation";
 
 export interface GoogleTransitMapProps {
@@ -103,9 +88,7 @@ const GPS_COLOR = "#2563eb";
 const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif`;
 
 // Stacking inside the overlay layer, lowest first.
-// A station's tap target sits above the trains (a station under the finger wins,
-// as in MapLibre), while its drawn dot and the names stay below/above as drawn.
-const Z = { dot: 10, train: 20, hit: 25, label: 30, pin: 40, gps: 45, card: 100 } as const;
+const Z = { dot: 10, hit: 25, label: 30, pin: 40, gps: 45, card: 100 } as const;
 
 interface StationNode {
   station: Station;
@@ -120,14 +103,6 @@ interface StationNode {
   shown: string;
 }
 
-interface TrainNode {
-  root: HTMLElement;
-  arrow: SVGSVGElement;
-  label: HTMLElement;
-  hit: HTMLElement;
-  train: TrainEstimate;
-  at: [number, number];
-}
 
 interface OpenCard {
   id: string;
@@ -154,9 +129,9 @@ function centered(css: string): string {
 
 /**
  * The opt-in Google basemap. It draws exactly what the MapLibre map draws -
- * lines, the route, station dots and names, live trains, the GPS dot, the
+ * lines, the route, station dots and names, the GPS dot, the
  * station and place cards - from the same shared data (lib/map-data.ts,
- * lib/train-model.ts, components/map-cards.tsx) and honours the same settings.
+ * components/map-cards.tsx) and honours the same settings.
  * Only the drawing is different: native polylines for the track, and one DOM
  * layer (components/google-layer.ts) for everything that marks a point.
  */
@@ -183,7 +158,7 @@ export function GoogleTransitMap({
   const layerRef = useRef<TransitLayer | null>(null);
   /** The track that is drawn: curved when known, straight stand-in until it arrives. */
   const [segments, setSegments] = useState<LineSegments | null>(null);
-  /** The real curved track, or null until it has arrived (trains and routes wait for it). */
+  /** The real curved track, or null until it has arrived (routes wait for it). */
   const realGeometryRef = useRef<LineSegments | null>(null);
   const [ready, setReady] = useState(false);
   const baseLines = useRef<google.maps.Polyline[]>([]);
@@ -191,14 +166,9 @@ export function GoogleTransitMap({
   const tripEndMarker = useRef<google.maps.Marker | null>(null);
   const gpsCircle = useRef<google.maps.Circle | null>(null);
   const nodes = useRef(new Map<string, StationNode>());
-  const trainNodes = useRef(new Map<string, TrainNode>());
   const cardRef = useRef<OpenCard | null>(null);
-  /** The train the open card follows, if the open card is a train's. */
-  const trainCardRef = useRef<string | null>(null);
   const movingRef = useRef(false);
   const relayoutRef = useRef<() => void>(() => {});
-  /** Boxes the station names occupy, so train labels (placed after them) stay clear of them. */
-  const stationLabelRects = useRef<Rect[]>([]);
 
   const { lang } = useT();
   const settings = useSettingsStore((s) => s.settings);
@@ -219,10 +189,6 @@ export function GoogleTransitMap({
     () => (path ? [...new Set(path.legs.map((l) => l.line).filter((l): l is LineKey => Boolean(l)))] : []),
     [path],
   );
-  const routeHopsRef = useRef<ReadonlySet<string> | null>(null);
-  useEffect(() => {
-    routeHopsRef.current = path ? routeHops(path.legs) : null;
-  }, [path]);
 
   // The newest props and settings, for handlers created once.
   const latest = useRef({ onSelectStation, onStationOpen, onSetStart, onSetDestination, startCode, destinationCode, pathOptions, onLoad, onError, settings, lang });
@@ -250,7 +216,6 @@ export function GoogleTransitMap({
     const open = cardRef.current;
     if (!open) return;
     cardRef.current = null;
-    trainCardRef.current = null;
     open.close();
   }
 
@@ -372,7 +337,6 @@ export function GoogleTransitMap({
     let loadTimer: ReturnType<typeof setTimeout> | undefined;
     const listeners: google.maps.MapsEventListener[] = [];
     const base = nodes.current;
-    const trains = trainNodes.current;
 
     const fail = (reason: string) => {
       if (cancelled) return;
@@ -470,7 +434,6 @@ export function GoogleTransitMap({
       layerRef.current?.setMap(null);
       layerRef.current = null;
       base.clear();
-      trains.clear();
       mapRef.current = null;
       (window as unknown as { __googleMap?: unknown }).__googleMap = undefined;
     };
@@ -742,8 +705,7 @@ export function GoogleTransitMap({
           radius: node.radius,
         });
       }
-      const { anchors, rects } = layoutLabels(candidates);
-      stationLabelRects.current = rects;
+      const { anchors } = layoutLabels(candidates);
       const dark = isDarkNow(s.theme);
       for (const [code, node] of nodes.current) {
         const anchor = anchors.get(code);
@@ -886,209 +848,6 @@ export function GoogleTransitMap({
     openPlaceCard(focusPlace);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focusPlace]);
-
-  // ---- Live trains ---------------------------------------------------------
-
-  // Train settings are read fresh on every frame, so a change shows within a
-  // quarter of a second and nothing here needs to restart.
-  useEffect(() => {
-    const layer = layerRef.current;
-    const container = containerRef.current;
-    if (!layer || !container || !ready) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const place = createTrainPlacer();
-    const live = trainNodes.current;
-    const list = document.createElement("ul");
-    list.className = "sr-only";
-    list.setAttribute("aria-label", strings[useLangStore.getState().lang].trainsRegion);
-    container.after(list);
-    let listSignature = "";
-
-    function openTrainCard(id: string) {
-      const node = live.get(id);
-      if (!node) return;
-      showCard(
-        "card",
-        node.at[1],
-        node.at[0],
-        20,
-        () => {
-          const current = live.get(id);
-          return current ? <TrainCard trainNo={current.train.trainNo} text={describeTrain(current.train)} /> : null;
-        },
-      );
-      trainCardRef.current = id;
-    }
-
-    function buildTrain(id: string): TrainNode {
-      const root = el("div", "");
-      const hit = el(
-        "button",
-        centered(`width:${TRAIN_TAP_RADIUS_PX * 2}px;height:${TRAIN_TAP_RADIUS_PX * 2}px;border:0;padding:0;background:transparent;border-radius:9999px;cursor:pointer`),
-      );
-      hit.type = "button";
-      hit.tabIndex = -1;
-      hit.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openTrainCard(id);
-      });
-      const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      arrow.setAttribute("viewBox", `0 0 ${TRAIN_ICON_SIZE} ${TRAIN_ICON_SIZE}`);
-      arrow.style.cssText = centered("pointer-events:none;overflow:visible;transition:transform .25s linear");
-      // Outer dark edge, then white outline, then the navy body: contrast against any basemap.
-      for (const [stroke, width, fill] of [["#0b1220", 8, "none"], ["#ffffff", 6, "none"], ["none", 0, "#0b2a6b"]] as const) {
-        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        p.setAttribute("d", TRAIN_ARROW_PATH);
-        p.setAttribute("stroke", stroke);
-        p.setAttribute("stroke-width", String(width));
-        p.setAttribute("stroke-linejoin", "round");
-        p.setAttribute("fill", fill);
-        arrow.appendChild(p);
-      }
-      const label = el("div", `position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;font:700 13px/1.2 ${FONT};color:#0b2a6b;-webkit-text-stroke:5px #fff;paint-order:stroke fill;text-shadow:0 0 3px #fff`);
-      root.append(arrow, hit, label);
-      return { root, arrow, label, hit, train: undefined as unknown as TrainEstimate, at: [0, 0] };
-    }
-
-    function frame() {
-      if (cancelled || document.hidden) return;
-      const s = useSettingsStore.getState().settings;
-      const segs = realGeometryRef.current;
-      if (!s.showTrains || !segs) {
-        for (const [id] of live) layer!.remove(`t:${id}`);
-        live.clear();
-        paintList([]);
-        if (trainCardRef.current) closeCard();
-        return;
-      }
-      const hops = routeHopsRef.current;
-      const routing = hops !== null;
-      const zoom = googleToMapLibreZoom(mapRef.current?.getZoom() ?? 11);
-      const scale = trainScale(zoom, TRAIN_SIZE_FACTOR[s.trainSize]);
-      const seen = new Set<string>();
-      const items: { id: string; text: string }[] = [];
-      const labelCandidates: LabelCandidate[] = [];
-      for (const train of estimateTrains(useArrivalsStore.getState().map, serverNow())) {
-        const onRoute = trainOnRoute(train, hops);
-        // "Hide": a train that isn't on the route being shown doesn't exist as
-        // far as the map, the tap targets and the screen-reader list go.
-        if (!onRoute && s.otherTrains === "hide") continue;
-        const placed = place(train, segs);
-        if (!placed) continue;
-        seen.add(train.id);
-        let node = live.get(train.id);
-        if (!node) {
-          node = buildTrain(train.id);
-          live.set(train.id, node);
-          layer!.add(`t:${train.id}`, placed.at[1], placed.at[0], node.root, Z.train);
-        } else {
-          layer!.move(`t:${train.id}`, placed.at[1], placed.at[0]);
-        }
-        node.train = train;
-        node.at = placed.at;
-        const summary = summariseTrain(train);
-        items.push({ id: train.id, text: summary.sentence });
-        const greyed = routing && s.otherTrains === "dim" && !onRoute;
-        node.arrow.style.width = `${TRAIN_ICON_SIZE * scale}px`;
-        node.arrow.style.height = `${TRAIN_ICON_SIZE * scale}px`;
-        node.arrow.style.transform = `translate(-50%,-50%) rotate(${placed.bearing}deg)`;
-        // Trains ease back a little while a route is shown; the ones off it fade right back.
-        node.arrow.style.opacity = greyed ? "0.22" : routing ? "0.85" : "1";
-        // Greyed-out trains carry no text and cannot be tapped.
-        node.hit.style.display = greyed ? "none" : "block";
-        const showText = s.trainLabels && zoom >= TRAIN_LABEL_ZOOM && !greyed;
-        node.label.style.display = "none";
-        const point = showText ? layer!.pointOf(placed.at[1], placed.at[0]) : null;
-        if (point) {
-          if (node.label.textContent !== summary.label) node.label.textContent = summary.label;
-          const radius = (TRAIN_ICON_SIZE * scale) / 2;
-          node.label.style.transform = `translate(-50%, ${radius + 4}px)`;
-          labelCandidates.push({
-            id: train.id,
-            x: point.x,
-            y: point.y,
-            w: textWidth(summary.label, 13) + 2,
-            h: 13 * 1.2,
-            sortKey: onRoute ? 0 : 1,
-            radius,
-          });
-        }
-      }
-      // Like MapLibre's "text-optional" labels: the text goes where it fits
-      // (below the arrow, clear of station names and of other trains' text)
-      // and is left off where it would pile up.
-      const { anchors: shownText } = layoutLabels(labelCandidates, { anchors: ["bottom"], obstacles: stationLabelRects.current });
-      for (const [id, node] of live) node.label.style.display = shownText.has(id) ? "block" : "none";
-      for (const [id] of live) {
-        if (seen.has(id)) continue;
-        layer!.remove(`t:${id}`);
-        live.delete(id);
-      }
-      paintList(items);
-      // The open card follows its train, and closes when the train is gone.
-      if (trainCardRef.current) {
-        const node = live.get(trainCardRef.current);
-        if (!node) closeCard();
-        else {
-          layer!.move("card", node.at[1], node.at[0]);
-          cardRef.current?.refresh();
-        }
-      }
-    }
-
-    // The same visually hidden list MapLibre keeps, so a screen reader or the
-    // keyboard can reach every train; rebuilt only when its text changes.
-    function paintList(items: { id: string; text: string }[]) {
-      const signature = items.map((i) => `${i.id}|${i.text}`).join("\n");
-      list.setAttribute("aria-label", strings[useLangStore.getState().lang].trainsRegion);
-      if (signature === listSignature) return;
-      listSignature = signature;
-      list.replaceChildren(
-        ...items.map((item) => {
-          const li = document.createElement("li");
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = item.text;
-          button.className =
-            "focus:not-sr-only focus:fixed focus:bottom-4 focus:left-4 focus:z-[2000] focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-neutral-900 focus:shadow-lg";
-          button.addEventListener("click", () => {
-            const node = live.get(item.id);
-            if (!node) return;
-            moveTo({ lat: node.at[1], lng: node.at[0] }, Math.max(mapRef.current?.getZoom() ?? 11, mapLibreToGoogleZoom(FOCUS_ZOOM_CAP)));
-            openTrainCard(item.id);
-          });
-          li.append(button);
-          return li;
-        }),
-      );
-    }
-
-    // A timeout chain rather than an interval so the battery-saver setting
-    // takes effect on the next tick without restarting anything.
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tick = () => {
-      if (cancelled) return;
-      frame();
-      const s = useSettingsStore.getState().settings;
-      timer = setTimeout(tick, reduced || s.reduceMotion || s.trainRate === "saver" ? TRAIN_SLOW_FRAME_MS : TRAIN_FRAME_MS);
-    };
-    // Trains are a second thought: the map and stations come first.
-    void whenMapPainted().then(() => {
-      if (!cancelled) tick();
-    });
-    document.addEventListener("visibilitychange", frame);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", frame);
-      for (const [id] of live) layer.remove(`t:${id}`);
-      live.clear();
-      list.remove();
-    };
-    // showCard/closeCard only read refs and `latest`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
 
   return (
     <div className="relative h-full w-full">

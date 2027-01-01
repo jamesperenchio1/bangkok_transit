@@ -97,7 +97,7 @@ export function StationArrivals({ station }: { station: Station }) {
         live ? "text-neutral-600 dark:text-neutral-400" : "text-amber-800 dark:text-amber-300"
       }`}
     >
-      {t.updated(updatedAgoLabel(at, now, t))}
+      BTS · {t.updated(updatedAgoLabel(at, now, t))}
       {live ? "" : ` · ${offline ? t.offlineShort : upstreamDown ? t.sourceDownShort : t.lastKnown}`}
     </p>
   );

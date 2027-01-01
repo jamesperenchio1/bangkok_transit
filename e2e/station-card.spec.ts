@@ -51,35 +51,24 @@ test.describe("station card states", () => {
     await expect(card).not.toContainText("No live arrivals");
   });
 
-  test("last known: old times stay up, counted down, flagged amber with their age", async ({ page }) => {
+  test("expired readings cannot produce countdowns", async ({ page }) => {
     // 5 min old, trains 12 and 20 min after *that* moment -> ~7 and ~15 min from now.
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    const first = card.locator("ul").nth(0).getByRole("listitem");
-    await expect(first.first()).toContainText("7 min");
-    await expect(first.nth(1)).toContainText("15 min");
-    const updated = card.getByText(/Updated 5 min ago · last known/);
-    await expect(updated).toBeVisible();
-    await expect(updated).toHaveClass(/amber/);
+    await expect(card.getByText("Live times unavailable")).toBeVisible();
+    await expect(card).not.toContainText("7 min");
   });
 
-  test("carried over: a direction upstream stopped listing keeps its old trains, labelled", async ({ page }) => {
+  test("only the current platform is shown", async ({ page }) => {
     const reading = arrivalsFor(SIAM, [4, 9]);
     const carriedFrom = new Date(Date.now() - 3.5 * 60_000).toISOString().replace("Z", "");
     reading.platforms[1] = { ...reading.platforms[1], trains: reading.platforms[1].trains.slice(0, 1), carried_from: carriedFrom };
     await serveArrivals(page, () => documentWith(reading));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    // Both columns still list their trains; only the carried one is dated.
     await expect(card.getByText("→ Kheha")).toBeVisible();
-    await expect(card.getByText("→ Khu Khot")).toBeVisible();
-    const note = card.getByText(/as of 3 min ago/);
-    await expect(note).toHaveCount(1);
-    await expect(note).toHaveClass(/amber/);
-    // One platform carried over, so the age is stated once for the card
-    // rather than repeated under a single column.
-    await expect(card.getByText(/Updated/)).toBeVisible();
+    await expect(card.getByText("→ Khu Khot")).toHaveCount(0);
   });
 
   test("not running: says so with the next service time, no doubled tilde", async ({ page }) => {
@@ -98,24 +87,24 @@ test.describe("station card states", () => {
     await expect(card.getByText(/BTS live times are unavailable/)).toBeVisible();
   });
 
-  test("source down but old times held: still shows them, and says the source is down", async ({ page }) => {
+  test("source down suppresses cached readings", async ({ page }) => {
     const down = downDocument();
     await serveArrivals(page, () => ({ ...documentWith(agedArrivals(SIAM, FIVE_MIN)), status: down.status }));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.locator("ul").nth(0).getByRole("listitem").first()).toContainText("7 min");
-    await expect(card.getByText(/last known, source down/)).toBeVisible();
+    await expect(card.getByText("BTS live times are unavailable")).toBeVisible();
+    await expect(card).not.toContainText("7 min");
   });
 
-  test("offline: held times stay and are labelled offline", async ({ page, context, problems }) => {
-    await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
+  test("offline: current countdowns stop", async ({ page, context, problems }) => {
+    await serveArrivals(page, () => documentWith(arrivalsFor(SIAM)));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/last known$/)).toBeVisible();
+    await expect(card.getByText("→ Kheha")).toBeVisible();
     const beforeOffline = problems.length;
     await context.setOffline(true);
-    await expect(card.getByText(/last known, offline/)).toBeVisible();
-    await expect(card.locator("ul").nth(0).getByRole("listitem").first()).toContainText("min");
+    await expect(card.getByText(/offline/)).toBeVisible();
+    await expect(card.getByText("→ Kheha")).toHaveCount(0);
     forgiveNetworkErrors(problems, beforeOffline);
   });
 
@@ -136,13 +125,12 @@ test.describe("station card states", () => {
     await expect(card.getByRole("button", { name: /start/i })).toBeVisible();
   });
 
-  test("Thai: directions, ages and the staleness note are all in Thai", async ({ page }) => {
+  test("Thai: expired data is unavailable in Thai", async ({ page }) => {
     await serveArrivals(page, () => documentWith(agedArrivals(SIAM, FIVE_MIN)));
     await page.goto("/");
     await page.locator("[data-lang-toggle]").click();
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText("→ เคหะฯ")).toBeVisible();
-    await expect(card.getByText(/อัปเดต .*ข้อมูลล่าสุดที่มี/)).toBeVisible();
+    await expect(card.getByText("เวลาเรียลไทม์ไม่พร้อมใช้งาน")).toBeVisible();
     await expect(card).not.toContainText("Updated");
   });
 

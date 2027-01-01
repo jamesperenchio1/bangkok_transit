@@ -14,7 +14,6 @@ import {
   Route,
   Search,
   SlidersHorizontal,
-  TrainFront,
   type LucideIcon,
 } from "lucide-react";
 import { useT } from "@/lib/i18n";
@@ -31,7 +30,6 @@ const LOADERS: Record<SectionId, () => Promise<{ rows: Row[] }>> = {
   general: () => import("./catalog/general"),
   map: () => import("./catalog/map"),
   lines: () => import("./catalog/lines"),
-  trains: () => import("./catalog/trains"),
   live: () => import("./catalog/live"),
   routing: () => import("./catalog/routing"),
   alerts: () => import("./catalog/alerts"),
@@ -43,7 +41,6 @@ const ICONS: Record<SectionIcon, LucideIcon> = {
   general: SlidersHorizontal,
   map: MapIcon,
   lines: Route,
-  trains: TrainFront,
   live: Clock,
   routing: Navigation,
   alerts: BellRing,

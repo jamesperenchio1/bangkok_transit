@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AlertTriangle, ArrowLeftRight, ArrowRight, Navigation, WifiOff, X } from "lucide-react";
 import { stationsByCode, type Station } from "@/data/stations";
-import { fareText, RoutePanel, type RoutePanelState } from "@/components/RoutePanel";
+import type { RoutePanelState } from "@/components/RoutePanel";
+import { fareText } from "@/lib/fare-text";
+import { MobileNav } from "@/components/v2/MobileNav";
 import { StationSearch } from "@/components/StationSearch";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { InstallHint } from "@/components/InstallHint";
@@ -30,6 +32,7 @@ import { googleMapsKey } from "@/lib/google-maps";
 import { chooseMap } from "@/lib/map-provider";
 import { firstRideLeg, tripTiming } from "@/lib/trip-time";
 import { useArrivals } from "@/lib/use-arrivals";
+import { useBackLayer } from "@/lib/use-back-layer";
 import { tapFeedback } from "@/lib/haptics";
 
 // Line geometry starts downloading with hydration. The map chunk itself is
@@ -37,6 +40,7 @@ import { tapFeedback } from "@/lib/haptics";
 // only when the rider has chosen it, so a default visit never loads Google.
 if (typeof window !== "undefined") void fetchLineGeometry();
 
+const RoutePanel = dynamic(() => import("./RoutePanel").then(m => m.RoutePanel), { ssr: false });
 const TransitMap = dynamic(() => import("@/components/TransitMap").then((m) => m.TransitMap), {
   ssr: false,
 });
@@ -113,6 +117,7 @@ export function HomeClient({
    */
   variant?: "classic" | "v2";
 }) {
+  const searchButton = useRef<HTMLButtonElement>(null);
   const v2 = variant === "v2";
   const [start, setStart] = useState<Station | null>(null);
   const [destination, setDestination] = useState<Station | null>(null);
@@ -146,16 +151,19 @@ export function HomeClient({
   // once geolocation settles, never from a guessed position.
   const [nearRequested, setNearRequested] = useState(false);
 
-  // /v2's station sheet pushes and releases its own back-layer entry (see
-  // components/v2/StationSheet.tsx) - registering one here as well would make
-  // a single back press walk two history entries.
+  // The station and journey are two views of the same mobile sheet.
+  // Switching between them must not pop and immediately push browser history.
+  useBackLayer(v2 && Boolean(stationSheet || (sheetOpen && start && destination)), () => {
+    setStationSheet(null);
+    setSheetOpen(false);
+  });
 
   // Recent trips (localStorage)
   useEffect(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("bts:trips:v1") || "[]");
       /* eslint-disable-next-line react-hooks/set-state-in-effect */
-      if (Array.isArray(raw)) setRecentTrips(raw.slice(0, 8));
+      if (Array.isArray(raw)) setRecentTrips(raw.filter(tr => tr && stationsByCode.has(tr.from) && stationsByCode.has(tr.to)).slice(0, 8));
     } catch {}
   }, []);
   useEffect(() => {
@@ -183,7 +191,8 @@ export function HomeClient({
     // once the first view is drawn (or after a short cap, so a hung basemap
     // host can't hold live times back for good).
     let cancelled = false;
-    void whenMapPainted().then(() => {
+    if (!navigator.onLine) startArrivalsPolling();
+    void whenMapPainted(1500).then(() => {
       if (cancelled) return;
       startArrivalsPolling();
       scheduleOfflineWarm();
@@ -409,13 +418,8 @@ export function HomeClient({
     setSheetOpen(false);
   };
 
-  // /v2: a station tap opens the native sheet instead of a map card, and takes
-  // over the screen from the search palette (which owns its own open state).
-  // The sheet stays open after Start/Destination is set, so the rider sees
-  // their choice land on it. The route sheet is left alone on purpose: closing
-  // it here would race its history entry against the sheet's new one, and the
-  // station sheet is simply drawn above it.
   const handleStationOpen = (station: Station) => {
+    setSheetOpen(false);
     setCloseSearch((n) => n + 1);
     setStationSheet(station);
   };
@@ -468,7 +472,7 @@ export function HomeClient({
         : t.hintRoute;
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className={v2 ? "bt-mobile flex flex-1 flex-col" : "flex flex-1 flex-col"}>
       <a
         href="#map"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[2000] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-neutral-900 focus:shadow-lg dark:focus:bg-neutral-900 dark:focus:text-white"
@@ -476,7 +480,12 @@ export function HomeClient({
         {t.skipToMap}
       </a>
       <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-neutral-200 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
-        <div className="min-w-0 flex-1 px-1">
+        {v2 && !start && !destination ? (
+          <>
+            <h1 className="sr-only">{t.appTitle}</h1>
+            <StationSearch wide buttonRef={searchButton} onSelectStation={handleSearchSelect} onSelectPlace={handlePlaceSelect} closeSignal={closeSearch} />
+          </>
+        ) : <div className="min-w-0 flex-1 px-1">
           <h1 className="truncate text-[15px] font-semibold leading-tight">{t.appTitle}</h1>
           {hasRoute && start && destination ? (
             <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">
@@ -507,7 +516,7 @@ export function HomeClient({
               <p className="line-clamp-2 text-[11px] leading-tight text-neutral-600 dark:text-neutral-400">{subtitle}</p>
             )
           )}
-        </div>
+        </div>}
         <div className="flex shrink-0 items-center gap-1">
           {hasRoute && (
             <button
@@ -530,7 +539,7 @@ export function HomeClient({
             </button>
           )}
           <LangToggle />
-          <ReportIssue
+          {!v2 && <ReportIssue
             trigger="header"
             context={{
               lang,
@@ -541,24 +550,25 @@ export function HomeClient({
               routeMinutes: path ? totalMinutes : null,
               routeChanges: path?.changes ?? null,
             }}
-          />
-          <StationSearch
+          />}
+          {(!v2 || start || destination) && <StationSearch
+            buttonRef={searchButton}
             onSelectStation={handleSearchSelect}
             onSelectPlace={handlePlaceSelect}
             closeSignal={closeSearch}
-          />
+          />}
           <SettingsMenu />
         </div>
       </header>
       {/* Operator line colours as a hairline under the header: brand, not data. */}
-      <div
+      {!v2 && <div
         aria-hidden="true"
         className="h-[3px] shrink-0"
         style={{
           background:
             "linear-gradient(90deg,#76b729 0 16.6%,#00a651 0 33.3%,#1e4d9b 0 50%,#7b3f98 0 66.6%,#e0679a 0 83.3%,#c8102e 0)",
         }}
-      />
+      />}
 
       <OfflineBanner />
       <InstallHint />
@@ -574,7 +584,7 @@ export function HomeClient({
             <div className="h-full w-1/3 animate-[progress-slide_1.1s_ease-in-out_infinite] bg-green-700" />
           </div>
         )}
-        {!hasRoute && recentTrips.length > 0 && (
+        {!v2 && !hasRoute && recentTrips.length > 0 && (
           <div className="absolute inset-x-0 top-2 z-[999] flex gap-2 overflow-x-auto px-3">
             {recentTrips.map((tr) => {
               const fromS = stationsByCode.get(tr.from);
@@ -681,7 +691,7 @@ export function HomeClient({
           </button>
         )}
 
-        {hasRoute && !sheetOpen && (
+        {!v2 && hasRoute && !sheetOpen && (
           <button
             onClick={() => setSheetOpen(true)}
             className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+2.5rem)] z-[1000] mx-auto flex min-h-11 w-fit items-center gap-1.5 rounded-full bg-green-700 px-4 py-2 text-sm font-medium text-white shadow-lg hover:bg-green-800"
@@ -692,23 +702,49 @@ export function HomeClient({
         <MapLegend />
       </main>
 
-      <RoutePanel
-        state={sheetOpen ? panelState : null}
+      {v2 && <MobileNav
+        trips={recentTrips}
+        active={sheetOpen && hasRoute}
+        onExplore={() => { setSheetOpen(false); setStationSheet(null); }}
+        onJourney={() => {
+          if (hasRoute) setSheetOpen(true);
+          else searchButton.current?.click();
+        }}
+        onStation={handleSearchSelect}
+        onTrip={(from, to) => {
+          setStartPlace(null);
+          setDestinationPlace(null);
+          setStart(from);
+          setDestination(to);
+          setSheetOpen(true);
+        }}
+      />}
+      {sheetOpen && panelState && <RoutePanel
+        manageHistory={!v2}
+        state={panelState}
         userPosition={position}
         stopAlert={stopAlert}
         onClose={() => setSheetOpen(false)}
         onUseLines={(lines) =>
           useSettingsStore.getState().update({ unusedLines: unusedLines.filter((l) => !lines.includes(l)) })
         }
-      />
-      {v2 && (
+      />}
+      {v2 && stationSheet && (
         <StationSheet
           station={stationSheet}
           onClose={() => setStationSheet(null)}
           startCode={startCode}
           destinationCode={destinationCode}
-          onSetStart={handleSetStart}
-          onSetDestination={handleSetDestination}
+          onSetStart={(station) => {
+            handleSetStart(station);
+            setStationSheet(null);
+            setSheetOpen(Boolean(destination && destination.code !== station.code));
+          }}
+          onSetDestination={(station) => {
+            if (station.code === startCode) return;
+            handleSetDestination(station);
+            setStationSheet(null);
+          }}
         />
       )}
       {children}

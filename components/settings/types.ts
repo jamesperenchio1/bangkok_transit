@@ -40,9 +40,9 @@ export type Row =
   | (Base & { kind: "language" })
   | (Base & { kind: "action"; id: ActionId });
 
-export type SectionId = "general" | "map" | "lines" | "trains" | "live" | "routing" | "alerts" | "places" | "data";
+export type SectionId = "general" | "map" | "lines" | "live" | "routing" | "alerts" | "places" | "data";
 
-export type SectionIcon = "general" | "map" | "lines" | "trains" | "live" | "routing" | "alerts" | "places" | "data";
+export type SectionIcon = "general" | "map" | "lines" | "live" | "routing" | "alerts" | "places" | "data";
 
 export interface SectionMeta {
   id: SectionId;
@@ -57,7 +57,6 @@ export const SECTIONS: SectionMeta[] = [
   { id: "general", icon: "general", title: { en: "General", th: "ทั่วไป" }, summary: { en: "Language, theme, text size", th: "ภาษา ธีม ขนาดตัวอักษร" } },
   { id: "map", icon: "map", title: { en: "Map", th: "แผนที่" }, summary: { en: "Map source, names, markers, location", th: "แหล่งแผนที่ ชื่อ เครื่องหมาย ตำแหน่ง" } },
   { id: "lines", icon: "lines", title: { en: "Lines", th: "สายรถไฟ" }, summary: { en: "Show or hide each line", th: "แสดงหรือซ่อนแต่ละสาย" } },
-  { id: "trains", icon: "trains", title: { en: "Live trains", th: "รถไฟสด" }, summary: { en: "Markers, size, update rate", th: "เครื่องหมาย ขนาด ความถี่" } },
   { id: "live", icon: "live", title: { en: "Live times", th: "เวลารถเข้า" }, summary: { en: "Arrival times, clock, updates", th: "เวลาเข้า นาฬิกา การอัปเดต" } },
   { id: "routing", icon: "routing", title: { en: "Route planning", th: "วางแผนเส้นทาง" }, summary: { en: "Changes, walking, fares", th: "การเปลี่ยนสาย การเดิน ค่าโดยสาร" } },
   { id: "alerts", icon: "alerts", title: { en: "Station alert", th: "แจ้งเตือนสถานี" }, summary: { en: "Sound, screen, notifications", th: "เสียง หน้าจอ การแจ้งเตือน" } },
@@ -94,7 +93,6 @@ export const SECTION_KEYS: Record<SectionId, (keyof Settings)[]> = {
     "rotateGestures",
   ],
   lines: ["hiddenLines", "unusedLines", "onlyRouteLines"],
-  trains: ["showTrains", "otherTrains", "trainSize", "trainLabels", "trainRate"],
   live: ["showLiveTimes", "upcomingCount", "clock", "pauseLive"],
   routing: ["fewerChanges", "avoidWalking", "walkSpeed", "changeMinutes", "showFare"],
   alerts: ["alertVolume", "alertRepeats", "alertKeepAwake", "alertNotify"],

@@ -184,48 +184,12 @@ test.describe("settings", () => {
   });
 });
 
-test.describe("trains while a route is shown", () => {
-  // Zoomed out over the whole network, so every train is inside the viewport
-  // (querySourceFeatures only sees what is loaded for the current view).
-  const trains = async (page: import("@playwright/test").Page) => {
-    await page.evaluate(`window.__map.jumpTo({ center: [100.55, 13.8], zoom: 9.6 })`);
-    await page.waitForTimeout(1200); // let the source's tiles for this view load
-    return page.evaluate(`(() => {
-      const m = window.__map;
-      return m.getSource("live-trains") ? m.querySourceFeatures("live-trains").map((f) => f.properties.onRoute) : [];
-    })()`) as Promise<boolean[]>;
-  };
-  // The route's own camera move and the (idle-started) trains layer settle first.
-  const settled = async (page: import("@playwright/test").Page) => {
-    await page.waitForFunction(() => !!(window as unknown as { __map?: { getLayer(id: string): unknown } }).__map?.getLayer("live-trains-layer"), null, { timeout: 30_000 });
-    await page.waitForTimeout(3000);
-  };
-  const ROUTE = "/?from=N24&to=CEN"; // most of the Sukhumvit line
-
-  test("only trains on the route are drawn by default", async ({ page }) => {
-    await serveArrivals(page, liveDocument);
-    await page.goto(ROUTE);
-    await mapReady(page);
-    await settled(page);
-    await expect.poll(async () => (await trains(page)).length, { timeout: 30_000 }).toBeGreaterThan(0);
-    expect((await trains(page)).every((onRoute) => onRoute === true)).toBe(true);
+test("old train preferences cannot enable simulated positions", async ({ page }) => {
+  await serveArrivals(page, liveDocument);
+  await page.addInitScript(() => {
+    localStorage.setItem("bts:settings:v1", JSON.stringify({ showTrains: true }));
   });
-
-  test("'Grey out' keeps the others on the map but marks them", async ({ page }) => {
-    await serveArrivals(page, liveDocument);
-    await page.addInitScript(() => {
-      // Unconditional: the fixtures' own default seeds the key first.
-      localStorage.setItem("bts:settings:v1", JSON.stringify({ otherTrains: "dim", onlinePlaces: false }));
-    });
-    await page.goto("/?from=N8&to=N5"); // a short stretch: most trains are elsewhere
-    await mapReady(page);
-    await settled(page);
-    await expect.poll(async () => (await trains(page)).includes(false), { timeout: 30_000 }).toBe(true);
-    expect(await page.evaluate(`window.__map.getPaintProperty("live-trains-layer", "icon-opacity")`)).toEqual([
-      "case",
-      ["==", ["get", "onRoute"], true],
-      0.85,
-      0.22,
-    ]);
-  });
+  await page.goto("/?from=N8&to=N5");
+  await mapReady(page);
+  expect(await page.evaluate('Boolean(window.__map.getSource("live-trains"))')).toBe(false);
 });

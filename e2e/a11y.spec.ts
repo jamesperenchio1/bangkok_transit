@@ -100,11 +100,11 @@ test.describe("accessibility", () => {
     await audit(page);
   });
 
-  test("a last-known station card (amber text) keeps its contrast", async ({ page }) => {
+  test("an expired station card keeps its contrast", async ({ page }) => {
     await serveArrivals(page, () => documentWith(agedArrivals("CEN", 5 * 60_000)));
     await page.goto("/");
     const card = await openStationCard(page, "siam");
-    await expect(card.getByText(/last known/)).toBeVisible();
+    await expect(card.getByText(/Live times unavailable/)).toBeVisible();
     await audit(page);
   });
 

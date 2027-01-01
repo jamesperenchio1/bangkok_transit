@@ -42,10 +42,9 @@ describe("parseSettings", () => {
     }
   });
 
-  it("defaults leave the map as it was before settings existed (trains off the route aside)", () => {
+  it("defaults preserve the base map settings", () => {
     expect(DEFAULT_SETTINGS).toMatchObject({
       showLabels: true,
-      showTrains: true,
       showLocation: true,
       autoZoom: true,
       hiddenLines: [],

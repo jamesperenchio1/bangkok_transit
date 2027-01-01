@@ -52,12 +52,27 @@ export function score(q: string, key: string): number | null {
   if (q.length >= 3 && isSubsequence(q, key)) return 3;
   const max = allowedTypos(q.length);
   if (max === 0) return null;
-  // The query may be a typo of a whole name, or of just the start of a long one
-  // ("phayathi" for "phayathai"): compare against prefixes of nearly its length.
-  let best = Infinity;
-  for (let len = Math.max(1, q.length - max); len <= Math.min(key.length, q.length + max); len++) {
-    best = Math.min(best, editDistance(q, key.slice(0, len), max));
+  // One distance row gives every candidate prefix, instead of rebuilding
+  // the matrix up to five times for each key on every keystroke.
+  const end = Math.min(key.length, q.length + max);
+  const start = q.length - max;
+  if (end < start) return null;
+  const row = new Array<number>(end + 1);
+  for (let j = 0; j <= end; j++) row[j] = j;
+  for (let i = 1; i <= q.length; i++) {
+    let diagonal = i - 1;
+    row[0] = i;
+    let min = i;
+    for (let j = 1; j <= end; j++) {
+      const above = row[j];
+      row[j] = Math.min(above + 1, row[j - 1] + 1, diagonal + Number(q[i - 1] !== key[j - 1]));
+      min = Math.min(min, row[j]);
+      diagonal = above;
+    }
+    if (min > max) return null;
   }
+  let best = Infinity;
+  for (let j = start; j <= end; j++) best = Math.min(best, row[j]);
   return best <= max ? 4 + best : null;
 }
 

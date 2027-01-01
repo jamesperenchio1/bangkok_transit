@@ -35,8 +35,6 @@ import type { PathOptions, PathResult } from "@/lib/transit-graph";
 import type { FinalWalk } from "@/lib/place-station";
 import { PlaceCard, StationCard } from "@/components/map-cards";
 import type { Place } from "@/lib/google-places";
-import { applyTrainStyle, startLiveTrainsWhenIdle } from "@/components/live-trains-layer";
-import { routeHops } from "@/lib/live-trains";
 import { LINE_COLORS } from "@/lib/line-colors";
 import { useLangStore, useT, type Lang } from "@/lib/i18n";
 import { motionDuration, useSettingsStore } from "@/lib/settings-store";
@@ -349,11 +347,7 @@ export function TransitMap({
   }, [onLoad]);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const geometryRef = useRef<LineSegments | null>(null);
-  const stopTrainsRef = useRef<(() => void) | null>(null);
   const stopGeometryRef = useRef<(() => void) | null>(null);
-  const dimmedRef = useRef(false);
-  // The hops the planned route rides, for the trains layer (null: no route).
-  const routeHopsRef = useRef<Set<string> | null>(null);
   const popupsRef = useRef(new Map<string, { popup: maplibregl.Popup; root: Root; render: () => void }>());
 
   const pathCodes = useMemo(
@@ -361,10 +355,6 @@ export function TransitMap({
     [path],
   );
   const isRouting = path !== null;
-  const routeHopsSet = useMemo(() => (path ? routeHops(path.legs) : null), [path]);
-  useEffect(() => {
-    routeHopsRef.current = routeHopsSet;
-  }, [routeHopsSet]);
   const { lang } = useT();
   const settings = useSettingsStore((s) => s.settings);
   const { hiddenLines } = settings;
@@ -759,20 +749,6 @@ export function TransitMap({
       });
     };
 
-    // Estimated live train positions (BTS only), drawn under the station
-    // names so labels stay readable. Fed from the arrivals the app already
-    // holds, so it adds no requests (see lib/live-trains.ts). Added after the
-    // map is idle, not at style.load: the map comes first. A style switch
-    // starts it again, since its layers went with the old style.
-    const startTrains = () => {
-      stopTrainsRef.current?.();
-      stopTrainsRef.current = startLiveTrainsWhenIdle(map, STATIONS_LABEL_LAYER, {
-        getSegments: () => geometryRef.current,
-        stationHitLayer: STATIONS_HIT_LAYER,
-        isDimmed: () => dimmedRef.current,
-        getRouteHops: () => routeHopsRef.current,
-      });
-    };
 
     // Stays for the life of the map: every style.load - the first one and each
     // theme switch - puts our layers back. The camera, the route and any open
@@ -784,9 +760,6 @@ export function TransitMap({
       requestedStyle = null;
       addTransitLayers();
       if (loadedRef.current) {
-        // A theme switch: the train layers are gone with the old style, and
-        // the data/paint effects below re-apply themselves off `styleEpoch`.
-        startTrains();
         setStyleEpoch((n) => n + 1);
         return;
       }
@@ -812,7 +785,6 @@ export function TransitMap({
       );
       map.on("mouseleave", STATIONS_HIT_LAYER, () => (map.getCanvas().style.cursor = ""));
 
-      startTrains();
       // Fit to station bounds once the style (and therefore layout) is
       // ready. Mirrors the old FitStationBounds retry: a container that
       // reads zero-size at mount (flex-layout race, backgrounded tab) can
@@ -846,8 +818,6 @@ export function TransitMap({
 
     return () => {
       switchStyleRef.current = null;
-      stopTrainsRef.current?.();
-      stopTrainsRef.current = null;
       stopGeometryRef.current?.();
       stopGeometryRef.current = null;
       resizeObserverRef.current?.disconnect();
@@ -884,8 +854,6 @@ export function TransitMap({
   const routeLineKeys = useMemo(() => (path ? [...new Set(path.legs.map((l) => l.line).filter(Boolean))] : []), [path]);
   const { dimLines, onlyRouteLines, lineWidth, hiddenLines: hidden } = settings;
   useEffect(() => {
-    // Remembered for the trains layer, which is added later (once the map is idle).
-    dimmedRef.current = isRouting;
     const map = mapRef.current;
     // While a theme switch is still loading, the style on screen is the old
     // one: painting the new theme's grey on it would look wrong until the
@@ -901,7 +869,6 @@ export function TransitMap({
       if (hidden.length) filters.push(["!", ["in", ["get", "line"], ["literal", hidden]]]);
       if (isRouting && onlyRouteLines) filters.push(["in", ["get", "line"], ["literal", routeLineKeys]]);
       map.setFilter(LINES_LAYER, filters.length ? (["all", ...filters] as maplibregl.FilterSpecification) : null);
-      applyTrainStyle(map, isRouting);
     };
     withTransitLayers(map, loadedRef.current, apply);
   }, [isRouting, dimLines, onlyRouteLines, lineWidth, hidden, routeLineKeys, dark, styleEpoch]);
@@ -1035,7 +1002,6 @@ export function TransitMap({
       for (const id of [GPS_RING_LAYER, GPS_RING_OUTLINE_LAYER, GPS_DOT_LAYER]) {
         map.setLayoutProperty(id, "visibility", showLocation ? "visible" : "none");
       }
-      applyTrainStyle(map, isRouting);
       if (rotateGestures) {
         map.dragRotate.enable();
         map.touchZoomRotate.enableRotation();
@@ -1046,7 +1012,7 @@ export function TransitMap({
       }
     };
     withTransitLayers(map, loadedRef.current, apply);
-  }, [showLabels, labelMinZoom, markerSize, routeWidth, basemapLabels, showLocation, rotateGestures, settings.showTrains, settings.otherTrains, settings.trainSize, settings.trainLabels, isRouting, styleEpoch]);
+  }, [showLabels, labelMinZoom, markerSize, routeWidth, basemapLabels, showLocation, rotateGestures, isRouting, styleEpoch]);
 
   // Keep any open popup's Start/Destination checkmarks in sync if route
   // state changes from elsewhere (e.g. search) while it's still open.

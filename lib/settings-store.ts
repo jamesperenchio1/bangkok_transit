@@ -13,9 +13,6 @@ import type { LineKey } from "@/data/stations";
  * the arrivals code read it on first load. The menu that edits it (labels,
  * hints, sections - a lot of text) is a separate lazy chunk, see
  * components/settings/.
- *
- * Defaults reproduce the app exactly as it was before there were settings
- * (the one deliberate exception is `otherTrains`).
  */
 export interface Settings {
   // --- Map
@@ -57,17 +54,6 @@ export interface Settings {
   hiddenLines: LineKey[];
   /** While a route is shown, draw only the lines it uses. */
   onlyRouteLines: boolean;
-
-  // --- Trains
-  /** Estimated live train markers (BTS). */
-  showTrains: boolean;
-  /** Trains that are not on the route being shown: hide them, grey them out, or leave them. */
-  otherTrains: "hide" | "dim" | "show";
-  trainSize: "small" | "medium" | "large";
-  /** Text next to each train once zoomed in. */
-  trainLabels: boolean;
-  /** Smooth (4 fps) or battery saver (one update every 2 s). */
-  trainRate: "smooth" | "saver";
 
   // --- Live times
   /** Show live arrival times in cards, search and the route sheet. */
@@ -149,11 +135,6 @@ export const DEFAULT_SETTINGS: Settings = {
   hiddenLines: [],
   onlyRouteLines: false,
 
-  showTrains: true,
-  otherTrains: "hide",
-  trainSize: "medium",
-  trainLabels: true,
-  trainRate: "smooth",
 
   showLiveTimes: true,
   upcomingCount: 3,
@@ -190,9 +171,6 @@ export const CHOICES: { [K in keyof Settings]?: readonly string[] } = {
   googleMapType: ["roadmap", "terrain", "hybrid", "satellite"],
   labelLanguage: ["ui", "en", "th", "both"],
   markerSize: ["small", "medium", "large"],
-  otherTrains: ["hide", "dim", "show"],
-  trainSize: ["small", "medium", "large"],
-  trainRate: ["smooth", "saver"],
   clock: ["auto", "12h", "24h"],
   theme: ["system", "light", "dark"],
   units: ["metric", "imperial"],

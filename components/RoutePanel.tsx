@@ -1,11 +1,13 @@
 "use client";
 
 import { useSettingsStore } from "@/lib/settings-store";
-import { computeFare, type FareResult } from "@/lib/fares";
+import { fareText } from "@/lib/fare-text";
+import { computeFare } from "@/lib/fares";
 import { useFares } from "@/lib/use-fares";
 import { useEffect, useId, useRef, useState } from "react";
 import { X, MapPin, ArrowRight, ChevronDown, ChevronUp, Share2, Footprints } from "lucide-react";
-import { useArrivals } from "@/lib/use-arrivals";
+import { scheduleNow, headwayLabel } from "@/lib/bts-schedule";
+import { useStationSchedule, useArrivals } from "@/lib/use-arrivals";
 import {
   arrivalClockTime,
   minutesLabel,
@@ -14,7 +16,7 @@ import {
   updatedAgoLabel,
 } from "@/lib/format-eta";
 import { shownCode, type LineKey, type Station } from "@/data/stations";
-import { terminusInDirection, type PathResult } from "@/lib/transit-graph";
+import type { PathResult } from "@/lib/transit-graph";
 import type { GeoPosition } from "@/lib/use-geolocation";
 import { LINE_COLORS, lineName } from "@/lib/line-colors";
 import { stationName, useT } from "@/lib/i18n";
@@ -98,6 +100,7 @@ export type RoutePanelState = {
 };
 
 export interface RoutePanelProps {
+  manageHistory?: boolean;
   state: RoutePanelState | null;
   userPosition: GeoPosition | null;
   stopAlert: StopAlert;
@@ -106,7 +109,7 @@ export interface RoutePanelProps {
   onUseLines?: (lines: LineKey[]) => void;
 }
 
-export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines }: RoutePanelProps) {
+export function RoutePanel({ manageHistory = true, state, userPosition, stopAlert, onClose, onUseLines }: RoutePanelProps) {
   const open = state !== null;
   const { lang, t } = useT();
   const settings = useSettingsStore((s) => s.settings);
@@ -146,7 +149,7 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
   });
 
   // Hardware/gesture back closes the sheet before it leaves the page.
-  useBackLayer(open, onClose);
+  useBackLayer(open && manageHistory, onClose);
 
   // A non-modal dialog: on open, move focus to its heading so keyboard and
   // screen-reader users land on the route; on close, hand focus back to
@@ -471,14 +474,14 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                 <button
                   type="button"
                   onClick={() => updateSettings({ fewerChanges: !settings.fewerChanges })}
-                  className={`min-h-9 rounded-full border px-3 py-1 text-xs font-medium ${settings.fewerChanges ? "border-green-700 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-300" : "border-neutral-300 text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"}`}
+                  className={`min-h-11 rounded-xl border px-3 py-1 text-xs font-medium ${settings.fewerChanges ? "border-neutral-900 bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"}`}
                 >
                   {t.fewerChanges} {settings.fewerChanges ? "✓" : ""}
                 </button>
                 <button
                   type="button"
                   onClick={() => updateSettings({ avoidWalking: !settings.avoidWalking })}
-                  className={`min-h-9 rounded-full border px-3 py-1 text-xs font-medium ${settings.avoidWalking ? "border-green-700 bg-green-50 text-green-800 dark:bg-green-950 dark:text-green-300" : "border-neutral-300 text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"}`}
+                  className={`min-h-11 rounded-xl border px-3 py-1 text-xs font-medium ${settings.avoidWalking ? "border-neutral-900 bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border-neutral-300 text-neutral-700 dark:border-neutral-700 dark:text-neutral-300"}`}
                 >
                   {t.lessWalking} {settings.avoidWalking ? "✓" : ""}
                 </button>
@@ -501,7 +504,7 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                   <button
                     type="button"
                     onClick={() => onUseLines(state.blockedBy!)}
-                    className="min-h-11 rounded-full bg-green-700 px-5 text-sm font-semibold text-white hover:bg-green-800"
+                    className="min-h-11 rounded-md bg-neutral-800 px-5 text-sm font-semibold text-white hover:bg-neutral-700"
                   >
                     {t.useLinesForRoutes(state.blockedBy.map((l) => lineName(l, lang)).join(", "))}
                   </button>
@@ -617,12 +620,12 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                             {shownCode(leg.station)}
                           </span>
                           {i === 0 && (
-                            <span className="rounded-full bg-green-700 px-1.5 py-px text-[10px] font-semibold text-white">
+                            <span className="rounded-md bg-neutral-800 px-1.5 py-px text-[10px] font-semibold text-white">
                               {t.boardHere}
                             </span>
                           )}
                           {isDestination && (
-                            <span className="rounded-full bg-green-700 px-1.5 py-px text-[10px] font-semibold text-white">
+                            <span className="rounded-md bg-neutral-800 px-1.5 py-px text-[10px] font-semibold text-white">
                               {t.getOffHere}
                             </span>
                           )}
@@ -661,7 +664,7 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
                           // Live times for the platform this route boards from.
                           <LiveEta
                             station={leg.station}
-                            directionKey={terminusInDirection(nextLeg.line, leg.station.code, leg.station.code)}
+                            directionKey={leg.boardToward.code}
                           />
                         )}
                         {leg.boardToward && !leg.station.hasLiveArrivals && nextLeg?.line && (
@@ -746,12 +749,6 @@ export function RoutePanel({ state, userPosition, stopAlert, onClose, onUseLines
   );
 }
 
-export function fareText(t: ReturnType<typeof useT>["t"], fare: FareResult | null): string {
-  if (!fare) return "";
-  if (fare.complete) return t.fareTotal(fare.total);
-  return fare.total > 0 ? t.farePartial(fare.total) : t.fareUnavailable;
-}
-
 function RouteSummary({
   path,
   changes,
@@ -806,15 +803,18 @@ function ScheduledFrequency({ line }: { line: LineKey }) {
 }
 
 function LiveEta({ station, directionKey }: { station: Station; directionKey?: string }) {
-  const { data, live, now } = useArrivals(station.code);
+  const { data, now } = useArrivals(station.code);
+  const schedule = scheduleNow(useStationSchedule(station.code), now);
   const { lang, t } = useT();
   const { showLiveTimes, upcomingCount } = useSettingsStore((s) => s.settings);
   if (!showLiveTimes) return null;
-  if (!data) return null;
-  // Last-known (not live) data is still shown, with its age, in amber.
-  const age = live ? null : (
-    <span className="text-amber-800 dark:text-amber-300"> · {t.lastKnown}, {updatedAgoLabel(data.timestamp, now, t)}</span>
+  const fallback = schedule && (
+    <p className="text-xs text-neutral-600 dark:text-neutral-300">
+      {schedule.kind === "service" ? t.scheduledEvery(headwayLabel(schedule.every)) : t.scheduledHours(schedule.first, schedule.last)}
+    </p>
   );
+  if (!data) return fallback;
+  const age = <span> · BTS · {updatedAgoLabel(data.timestamp, now, t)}</span>;
   if (!data.service_active) {
     // Upstream's next_service string already includes its own leading "~"
     // (e.g. "~05:30") - strip it before adding ours, or it doubles up.
@@ -826,13 +826,11 @@ function LiveEta({ station, directionKey }: { station: Station; directionKey?: s
       </p>
     );
   }
-  // Falls back to the first platform when the direction can't be matched
-  // (e.g. a short-working train's platform reports a different terminus).
-  const platform =
-    data.platforms?.find((p) => directionKey && p.direction_key === directionKey) ?? data.platforms?.[0];
+  // Never suggest a departure from the opposite platform.
+  const platform = data.platforms?.find(p => directionKey && p.direction_key === directionKey);
   const trains = upcomingTrains(platform?.trains ?? [], data.timestamp, now);
   const [next, ...upcoming] = trains;
-  if (!next) return null;
+  if (!next || next.left === null) return fallback;
   const clockTime = arrivalClockTime(data.timestamp, trainEtaMinutes(next.train), lang);
   const laterMinutes = upcoming
     .slice(0, Math.max(0, upcomingCount - 1))
