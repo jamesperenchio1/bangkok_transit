@@ -26,7 +26,7 @@ test.describe("accessibility", () => {
   test("home screen has no axe violations and exposes landmarks", async ({ page }) => {
     await page.goto("/");
     await mapReady(page);
-    await expect(page.getByRole("banner")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Plan a trip" })).toBeVisible();
     await expect(page.getByRole("main")).toBeVisible();
     await audit(page);
   });

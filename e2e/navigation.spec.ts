@@ -7,7 +7,7 @@ test.describe("navigation and search", () => {
 
   test("a shared link opens straight into the route", async ({ page }) => {
     await page.goto("/?from=W1&to=E1");
-    const hint = page.getByRole("banner");
+    const hint = page.locator("[data-trip-bar]");
     await expect(hint).toContainText("National Stadium");
     await expect(hint).toContainText("Chit Lom");
     await page.getByRole("button", { name: "View route" }).click();

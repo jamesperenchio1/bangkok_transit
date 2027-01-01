@@ -13,12 +13,10 @@ import { fareText } from "@/lib/fare-text";
 import type { RoutePanelState } from "@/components/RoutePanel";
 import { StationSearch, type SearchField } from "@/components/StationSearch";
 import { TripBar } from "@/components/planner/TripBar";
-import { lineName } from "@/lib/line-colors";
 import { routeOptions as findRouteOptions } from "@/lib/itinerary";
 import { chooseStationForPlace } from "@/lib/place-station";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { InstallHint } from "@/components/InstallHint";
-import { MapLegend } from "@/components/MapLegend";
 import { StopAlertBanner } from "@/components/StopAlertControl";
 import { useStopAlert } from "@/lib/use-stop-alert";
 import { findPath, linesInTheWay, walkEstimate } from "@/lib/transit-graph";
@@ -62,9 +60,7 @@ const StationSheet = dynamic(() => import("@/components/planner/StationSheet").t
 });
 
 /**
- * One button that shows the language you'd switch *to*. Two 44px segments
- * took a third of a phone's header width; this keeps the 44px target at a
- * quarter of that and leaves room for the hint line.
+ * A single map control shows the language available to switch to.
  */
 function LangToggle() {
   const lang = useLangStore((s) => s.lang);
@@ -91,7 +87,7 @@ function OfflineBanner() {
   const offline = useArrivalsStore((s) => s.offline);
   const { t } = useT();
   return (
-    <div role="status" aria-live="polite">
+    <div className="bt-offline" role="status" aria-live="polite">
       {offline && (
         <div className="flex items-center gap-2 border-b border-neutral-200 bg-neutral-100 px-4 py-2 text-xs text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200">
           <WifiOff size={14} className="shrink-0" aria-hidden="true" />
@@ -149,6 +145,7 @@ export function HomeClient({
   const [loadedMap, setLoadedMap] = useState<"standard" | "google" | null>(null);
   // The map mounts once saved settings are in, so a rider who chose Google
   // never sees the default map mount and tear down first.
+  const zoomButtons = useSettingsStore(s => s.settings.zoomButtons);
   const settingsReady = useSettingsStore((s) => s.restored);
   // Google needs the network and a working key. When it cannot load the page
   // falls back to the offline MapLibre map and says so, rather than leaving a
@@ -611,42 +608,14 @@ export function HomeClient({
   const toLabel = destination ? (destinationPlace?.name ?? stationName(destination, lang)) : null;
 
   return (
-    <div className="bt-mobile flex flex-1 flex-col">
+    <div className="bt-mobile relative flex flex-1 flex-col">
       <a
         href="#map"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[2000] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-neutral-900 focus:shadow-lg dark:focus:bg-neutral-900 dark:focus:text-white"
       >
         {t.skipToMap}
       </a>
-      <header className="shrink-0 border-b border-neutral-200 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.25rem,env(safe-area-inset-top))] dark:border-neutral-800">
-        {planning ? (
-          <>
-            <h1 className="sr-only">{t.appTitle}</h1>
-            <TripBar
-              from={fromLabel}
-              to={toLabel}
-              onFrom={() => setField("from")}
-              onTo={() => setField("to")}
-              onSwap={swapRoute}
-              canSwap={planning}
-              onClear={clearRoute}
-            />
-          </>
-        ) : (
-          <div className="flex min-h-12 items-center gap-1">
-            <svg className="bt-brand" viewBox="0 0 36 36" aria-hidden="true">
-              <rect width="36" height="36" rx="11" fill="#204bc6"/>
-              <path d="M9 27V16a6 6 0 0 1 6-6h12M9 25l15-15" stroke="white" strokeWidth="3.2" fill="none" strokeLinecap="round"/>
-              <circle cx="9" cy="26" r="3.7" fill="#ffcb59"/><circle cx="26" cy="10" r="3.7" fill="white"/>
-            </svg>
-            <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-bold tracking-tight">{t.appTitle}</h1>
-            <LangToggle />
-            <SettingsMenu />
-          </div>
-        )}
-      </header>
-
-      <OfflineBanner />
+      <h1 className="sr-only">{t.appTitle}</h1>
       {/* Only once the app has been useful: a first visit has one job. */}
       {recentTrips.length > 0 && !planning && <InstallHint />}
       <StopAlertBanner alert={stopAlert} />
@@ -713,12 +682,28 @@ export function HomeClient({
           />
         )}
 
-        {/* Not over a route: the sheet names its lines, and the space is the map's. */}
-        {!hasRoute && <MapLegend />}
+        {!planning && !stationSheet && (
+          <div className="bt-tools" data-zoom={zoomButtons}>
+            <LangToggle />
+            <SettingsMenu />
+          </div>
+        )}
       </main>
 
       {!stationSheet && !(sheetOpen && hasRoute) && (
-        <section className="bt-plan" aria-label={th ? "วางแผนเดินทาง" : "Plan a trip"}>
+        <section className={planning ? "bt-plan is-planning" : "bt-plan"} aria-label={th ? "วางแผนเดินทาง" : "Plan a trip"}>
+          <OfflineBanner />
+          {planning && (
+            <TripBar
+              from={fromLabel}
+              to={toLabel}
+              onFrom={() => setField("from")}
+              onTo={() => setField("to")}
+              onSwap={swapRoute}
+              canSwap={planning}
+              onClear={clearRoute}
+            />
+          )}
           {remotePlace && <p role="status" className="bt-notice">{remotePlace} · {th ? "ไกลจากสถานีเกินไป เลือกสถานีที่อยู่ใกล้แทน" : "Too far to walk from rail. Choose a nearby station instead."}</p>}
           {!hasRoute && gpsHint && <p className="bt-notice" role="status"><MapPin size={17}/>{gpsHint}</p>}
           {walkOnly !== null && <p className="bt-notice" role="status">{t.walkOnly(distanceLabel(walkOnly, lang))}</p>}
@@ -734,9 +719,9 @@ export function HomeClient({
             </button>
           ) : (
             <button className="bt-search" onClick={() => setField("to")} aria-label={t.whereTo + " " + t.searchStations}>
-              <Search size={23} strokeWidth={2.3}/>
-              <span><strong>{t.whereTo}</strong><small>{th ? "สถานี โรงแรม และสถานที่ท่องเที่ยว" : "Stations, hotels and landmarks"}</small></span>
-              <ArrowRight size={20}/>
+              <span className="bt-logo" aria-hidden="true"/>
+              <strong>{t.whereTo}</strong>
+              <Search size={21} aria-hidden="true"/>
             </button>
           )}
           {!planning && resume && <button className="bt-near" onClick={() => {
@@ -748,7 +733,7 @@ export function HomeClient({
             <button className="bt-near" onClick={startHere} aria-label={t.nearest + ": " + stationName(nearest.station, lang) + " — " + t.startRoute}>
               <Navigation size={18} fill="currentColor"/>
               <span><strong>{stationName(nearest.station, lang)}</strong> · {shownCode(nearest.station)}
-                <small>{lineName(nearest.station.lines[0].line, lang)} · {stationName(nearest.station, th ? "en" : "th")}</small>
+                <small>{stationName(nearest.station, th ? "en" : "th")}</small>
               </span>
               {distanceLabel(nearest.meters, lang)}<ChevronRight size={17}/>
             </button>

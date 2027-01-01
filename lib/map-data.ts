@@ -207,9 +207,10 @@ export function routeFitPadding(
   mapBottom: number,
   mapHeight: number,
   viewportHeight: number,
+  plannerTop = mapBottom,
 ): { top: number; left: number; right: number; bottom: number } {
-  const sheetTop = viewportHeight * 0.4;
-  const covered = sheetOpen ? Math.max(0, mapBottom - sheetTop) : 0;
+  const sheetTop = sheetOpen ? viewportHeight * 0.4 : plannerTop;
+  const covered = Math.max(0, mapBottom - sheetTop);
   // Never pad away the whole map (the fit refuses then).
   const bottom = Math.min(covered + 24, mapHeight - 120);
   return { top: 40, left: 40, right: 40, bottom: Math.max(40, bottom) };

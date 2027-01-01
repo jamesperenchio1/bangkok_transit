@@ -1067,7 +1067,10 @@ export function TransitMap({
       const rect = map.getContainer().getBoundingClientRect();
       map.fitBounds(routeBounds(path, finalWalk, firstWalk), {
         padding: {
-          ...routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight),
+          ...routeFitPadding(
+            sheetOpen, rect.bottom, rect.height, window.innerHeight,
+            document.querySelector(".bt-plan.is-planning")?.getBoundingClientRect().top,
+          ),
           left: Math.min(88, rect.width / 4),
           right: Math.min(88, rect.width / 4),
         },

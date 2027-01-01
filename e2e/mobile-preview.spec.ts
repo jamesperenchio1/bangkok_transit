@@ -21,6 +21,7 @@ test("saved stations and timetables survive an offline relaunch", async ({ page,
   await page.keyboard.press("Escape");
   await expect(station).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { name: "Destinations menu" }).click();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
   await page.getByRole("button", { name: /Siam.*CEN/ }).click();
   await expect(station.getByText("Scheduled every 6 min")).toBeVisible();
@@ -41,6 +42,7 @@ test("Journey uses the platform towards Khu Khot and never the opposite one", as
   await page.keyboard.press("Escape");
   await expect(journey).not.toBeVisible();
   await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Destinations menu" }).click();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.getByRole("dialog").getByText("Recent journeys")).toBeVisible();
   forgiveNetworkErrors(problems);
@@ -84,6 +86,7 @@ test("offline map labels, airport transfer and GPS progress work together", asyn
     const layer = "stations-label-layer";
     return map?.getLayer(layer) && map.queryRenderedFeatures({layers:[layer]}).some(f => f.properties?.code === "CEN");
   });
+  await page.getByRole("button", { name: "Destinations menu" }).click();
   await page.getByRole("button", { name:"Airports" }).click();
   await page.getByRole("button", { name:/BKK/ }).click();
   const trip = page.getByRole("dialog", {name:/Route from Siam/});

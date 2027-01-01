@@ -279,7 +279,12 @@ export function restoreSettings() {
   } catch {
     // Storage blocked: the defaults are the settings.
   }
-  useSettingsStore.setState(raw ? { settings: parseSettings(raw), restored: true } : { restored: true });
+  // Phones have pinch zoom. Respect explicit preferences on every device.
+  const settings = raw ? parseSettings(raw) : {
+    ...DEFAULT_SETTINGS,
+    zoomButtons: typeof window === "undefined" || !window.matchMedia?.("(pointer: coarse)").matches,
+  };
+  useSettingsStore.setState({ settings, restored: true });
 }
 
 /** Camera animation length: instant when the OS or this app asks for less motion. */

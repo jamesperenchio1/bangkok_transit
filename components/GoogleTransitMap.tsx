@@ -627,7 +627,10 @@ export function GoogleTransitMap({
     const rect = container.getBoundingClientRect();
     const [[west, south], [east, north]] = routeBounds(path, finalWalk, firstWalk);
     movingRef.current = true;
-    map.fitBounds({ west, south, east, north }, routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight));
+    map.fitBounds({ west, south, east, north }, routeFitPadding(
+      sheetOpen, rect.bottom, rect.height, window.innerHeight,
+      document.querySelector(".bt-plan.is-planning")?.getBoundingClientRect().top,
+    ));
     const cap = mapLibreToGoogleZoom(FOCUS_ZOOM_CAP);
     const listener = g.maps.event.addListenerOnce(map, "idle", () => {
       if ((map.getZoom() ?? 0) > cap) map.setZoom(cap);

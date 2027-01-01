@@ -2,7 +2,7 @@ import { expect, liveDocument, serveArrivals, test } from "./fixtures";
 
 /**
  * Phone layout. The Pixel 7 project is 412px wide; riders also have 320-390px
- * iPhones and 430px Pro Max models, where the header is tightest.
+ * iPhones and 430px Pro Max models, to cover compact and large layouts.
  */
 const sizes = [
   { name: "320 (small)", width: 320, height: 640 },
@@ -27,10 +27,11 @@ for (const size of sizes) {
       expect(overflow).toBeLessThanOrEqual(0);
     });
 
-    test("header controls are all at least 44px and inside the screen", async ({ page }) => {
-      await page.goto("/?from=W1&to=E1"); // the busiest header: swap + clear + language + search + settings
-      const header = page.getByRole("banner");
-      for (const button of await header.getByRole("button").all()) {
+    test("trip controls are all at least 44px and inside the screen", async ({ page }) => {
+      await page.goto("/?from=W1&to=E1");
+      const fields = page.locator("[data-trip-bar]");
+      await expect(fields).toBeVisible();
+      for (const button of await fields.getByRole("button").all()) {
         const box = (await button.boundingBox())!;
         const label = (await button.getAttribute("aria-label")) ?? "button";
         expect(box.width, `${label} width`).toBeGreaterThanOrEqual(43.5);
@@ -72,19 +73,20 @@ for (const size of sizes.slice(1)) {
         expect(clipped, "button text is cut off").toBeLessThanOrEqual(1);
         const box = (await whereTo.boundingBox())!;
         expect(box.y, "bottom half of the screen").toBeGreaterThan(size.height / 2);
-        // Outside the map, so it can never cover a station or a map control.
         const main = (await page.getByRole("main").boundingBox())!;
-        expect(box.y).toBeGreaterThanOrEqual(main.y + main.height - 0.5);
-        const header = (await page.getByRole("banner").boundingBox())!;
-        expect(header.height, "header stays compact").toBeLessThanOrEqual(64);
+        expect(main.y).toBeLessThan(1);
+        expect(main.height).toBeGreaterThanOrEqual(size.height - 1);
+        expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+        await expect(page.locator(".bt-logo")).toHaveCSS("background-image", /icons\/icon\.svg/);
+        await expect(page.locator(".bt-tabs, header")).toHaveCount(0);
       });
     }
 
     test("the trip fields name both ends without hiding the buttons", async ({ page }) => {
       await page.goto("/?from=W1&to=E1");
-      const header = page.getByRole("banner");
-      await expect(header).toContainText("National Stadium");
-      await expect(header).toContainText("Chit Lom");
+      const fields = page.locator("[data-trip-bar]");
+      await expect(fields).toContainText("National Stadium");
+      await expect(fields).toContainText("Chit Lom");
       await expect(page.getByRole("button", { name: "Swap start and destination" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
     });

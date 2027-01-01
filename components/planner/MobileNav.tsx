@@ -1,8 +1,9 @@
 "use client";
 
+import { MapLegend } from "@/components/MapLegend";
 import highlights from "@/data/highlights.json";
 import type { Place } from "@/lib/google-places";
-import { Bookmark, Landmark, ShoppingBag, Plane, ChevronRight, X } from "lucide-react";
+import { Bookmark, Landmark, ShoppingBag, Plane, Menu, Map as MapIcon, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { shownCode, stationsByCode, type Station } from "@/data/stations";
 import { useT, stationName } from "@/lib/i18n";
@@ -67,26 +68,31 @@ export function MobileNav({ trips, onStation, onTrip, onAirport, onPlace }: {
     { id: "airports", icon: Plane, label: th ? "สนามบิน" : "Airports" },
     { id: "sights", icon: Landmark, label: th ? "ที่เที่ยว" : "Sights" },
     { id: "shops", icon: ShoppingBag, label: th ? "ช้อปปิ้ง" : "Shopping" },
+    { id: "legend", icon: MapIcon, label: th ? "สีสายรถไฟฟ้า" : "Line colors" },
     { id: "saved", icon: Bookmark, label: th ? "บันทึกไว้" : "Saved" },
   ];
   return (
     <>
-      <nav className="bt-tabs" aria-label={th ? "จุดหมาย" : "Destinations"}>
-        {items.map(({ id, icon: Icon, label }) => (
-          <button key={id} aria-haspopup="dialog" onClick={() => {
+      <button type="button" className="bt-menu" aria-label={th ? "เมนูจุดหมาย" : "Destinations menu"}
+        aria-haspopup="dialog" onClick={() => setGroup("menu")}><Menu size={23}/></button>
+      <dialog ref={dialog} className="bt-saved" aria-labelledby="bt-saved-title" onCancel={close}>
+        <div className="flex items-center gap-2">
+          {group !== "menu" && <button aria-label={th ? "ย้อนกลับ" : "Back"} className="grid size-11 place-items-center" onClick={() => setGroup("menu")}><ChevronLeft size={20}/></button>}
+          <h2 id="bt-saved-title" className="flex-1 text-xl font-bold">
+            {group === "menu" ? (th ? "จุดหมาย" : "Destinations") : items.find(i => i.id === group)?.label}
+          </h2>
+          <button onClick={close} aria-label={t.close} className="grid size-11 place-items-center"><X size={20}/></button>
+        </div>
+        {group === "menu" && items.map(({id, icon:Icon, label}) => (
+          <button key={id} onClick={() => {
             tapFeedback();
             if (id === "saved") setSaved(readSaved());
             setGroup(id);
           }}>
-            <span><Icon size={21} strokeWidth={1.9} aria-hidden="true" /></span>{label}
+            <Icon size={20} aria-hidden="true"/><span className="flex-1">{label}</span><ChevronRight size={18} aria-hidden="true"/>
           </button>
         ))}
-      </nav>
-      <dialog ref={dialog} className="bt-saved" aria-labelledby="bt-saved-title" onCancel={close}>
-        <div className="flex items-center justify-between">
-          <h2 id="bt-saved-title" className="text-xl font-bold">{items.find(i => i.id === group)?.label}</h2>
-          <button onClick={close} aria-label={t.close} className="grid size-11 place-items-center"><X size={20}/></button>
-        </div>
+        {group === "legend" && <MapLegend />}
         {group === "airports" && [["A08", "BKK", "Airport Rail Link"], ["RD11", "DMK", th ? "สายสีแดง" : "SRT Red Line"]].map(([code, airport, line]) => {
           const station = stationsByCode.get(code)!;
           return <button key={code} onClick={() => { close(); onAirport(station); }}>

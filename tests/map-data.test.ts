@@ -123,6 +123,7 @@ describe("camera helpers", () => {
   });
 
   it("leaves room for the route sheet, but never pads the whole map away", () => {
+    expect(routeFitPadding(false, 800, 800, 800, 590).bottom).toBe(234);
     const closed = routeFitPadding(false, 800, 700, 800);
     expect(closed).toEqual({ top: 40, left: 40, right: 40, bottom: 40 });
     // The sheet covers the bottom 60% of an 800 px window (480 px) plus 24 px of air, but the
