@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import "./mobile.css";
 
 // A design preview, not a page people should land on from search: noindex
 // here and no sitemap entry (app/sitemap.ts lists routes explicitly).

@@ -117,7 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showLabels: true,
   labelCodes: true,
   labelLanguage: "ui",
-  labelMinZoom: 11,
+  labelMinZoom: 8,
   markerSize: "medium",
   lineWidth: 4,
   routeWidth: 5,

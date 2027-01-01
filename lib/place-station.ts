@@ -1,4 +1,5 @@
 import type { Station } from "@/data/stations";
+import { MAX_RAIL_WALK } from "./rail-access";
 import { nearestStations } from "@/lib/nearest-station";
 import { findPath, walkEstimate, type PathOptions } from "@/lib/transit-graph";
 
@@ -40,6 +41,7 @@ export function chooseStationForPlace(
 
   let best: PlaceStation | null = null;
   for (const candidate of nearest) {
+    if (candidate.meters > MAX_RAIL_WALK) continue;
     const ride = findPath(startCode, candidate.station.code, options);
     if (!ride) continue;
     const minutes = ride.minutes + walkEstimate(candidate.meters, options.walkSpeed);

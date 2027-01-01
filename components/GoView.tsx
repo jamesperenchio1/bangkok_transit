@@ -30,6 +30,7 @@ export function GoView({
   const step = steps[index];
   const next = steps[index + 1];
   const { stopsLeft } = locate([step], 0, position);
+  const upcoming = step.kind === "ride" && stopsLeft ? step.stations[step.stations.length - stopsLeft] : null;
   const go = (to: number) => setState({ step: to, fix: position });
 
   const title = (s: GoStep) =>
@@ -68,6 +69,7 @@ export function GoView({
         <p className="text-2xl leading-tight font-semibold">{title(step)}</p>
         {step.kind === "ride" ? (
           <>
+            <p lang={lang === "th" ? "en" : "th"}>{stationName(step.stations[step.stations.length - 1], lang === "th" ? "en" : "th")}</p>
             {step.toward && (
               <p className="text-base">
                 {step.via
@@ -75,7 +77,9 @@ export function GoView({
                   : t.boardToward(stationName(step.toward, lang))}
               </p>
             )}
-            <p className="text-4xl font-bold tracking-tight">{t.stopsToGo(stopsLeft ?? step.stations.length - 1)}</p>
+            <p className="text-4xl font-bold tracking-tight">{stopsLeft === null ? t.stops(step.stations.length - 1) : t.stopsToGo(stopsLeft)}</p>
+            {upcoming && <p>{lang === "th" ? "สถานีถัดไป" : "Next stop"} · {stationName(upcoming, lang)}</p>}
+            {stopsLeft === null && <p className="text-sm">{lang === "th" ? "ยังระบุตำแหน่งไม่ได้ ตรวจสอบป้ายสถานีแล้วกดถัดไป" : "Position uncertain. Check station signs and use Next to advance."}</p>}
           </>
         ) : (
           <p className="text-base">{distanceLabel(step.meters, lang)}</p>
@@ -102,7 +106,7 @@ export function GoView({
         <button
           type="button"
           onClick={() => (next ? go(index + 1) : onEnd())}
-          className="inline-flex h-14 flex-1 items-center justify-center gap-1 rounded-full bg-green-700 text-base font-semibold text-white hover:bg-green-800"
+          className="inline-flex h-14 flex-1 items-center justify-center gap-1 rounded-xl bg-blue-700 text-base font-semibold text-white hover:bg-blue-800"
         >
           {next ? t.nextStep : t.endTrip}
           {next && <ChevronRight size={20} aria-hidden="true" />}

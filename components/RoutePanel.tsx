@@ -55,21 +55,9 @@ function GoogleMapsLink({ href }: { href: string }) {
   );
 }
 
-// A walking transfer that ends in a ride is a change the rider has to make, but
-// the graph only counts line swaps. Counting it keeps "no changes" from
-// contradicting a "64 m walk" on the same line.
+// Walking between platforms and boarding the next train is one change.
 function effectiveChanges(path: PathResult) {
-  let extra = 0;
-  path.legs.forEach((leg, i) => {
-    if (
-      leg.mode === "walk" &&
-      (leg.walkMeters ?? 0) > 0 &&
-      path.legs.slice(i).some((later) => later.mode === "ride")
-    ) {
-      extra += 1;
-    }
-  });
-  return path.changes + extra;
+  return Math.max(0, goSteps(path).filter(step => step.kind === "ride").length - 1);
 }
 
 // Remembered for the session: a rider who expanded the stops once usually
@@ -304,6 +292,10 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
   const arriveAt = timing ? clockAt(firstArrivals.now + totalMinutes * 60_000, lang) : "";
   const steps = state?.path ? goSteps(state.path, firstWalk, finalWalk) : [];
   const rides = steps.flatMap((step) => (step.kind === "ride" ? [step] : []));
+  const firstRide = rides[0];
+  const board = firstRide?.stations[0];
+  const alight = firstRide?.stations.at(-1);
+  const alt = lang === "th" ? "en" : "th";
   const totalWalkMeters = (state?.path?.walkMeters ?? 0) + (finalWalk?.meters ?? 0) + (firstWalk?.meters ?? 0);
   const summary = state?.path
     ? [
@@ -494,6 +486,26 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                     : t.warnClosed(lineName(w.line, lang), clockLabel(w.first, lang))}
                 </p>
               ))}
+              {board && firstRide && (
+                <div className="my-2 border-l-4 pl-3" style={{borderColor: LINE_COLORS[firstRide.line]}}>
+                  <p className="text-sm font-medium">{firstWalk ? t.walk(distanceLabel(firstWalk.meters, lang)) : lang === "th" ? "ขึ้นรถที่" : "Board at"}</p>
+                  <h3 className="text-xl font-bold">{stationName(board, lang)} · {shownCode(board)}</h3>
+                  <p lang={alt} className="text-sm opacity-75">{stationName(board, alt)}</p>
+                  <p className="mt-1 text-sm">{lineName(firstRide.line, lang)}</p>
+                  {firstRide.toward && <p className="font-semibold">
+                    {firstRide.via ? t.boardTowardVia(stationName(firstRide.toward, lang), stationName(firstRide.via, lang)) : t.boardToward(stationName(firstRide.toward, lang))}
+                    <span lang={alt} className="block text-sm font-normal opacity-75">{stationName(firstRide.toward, alt)}</span>
+                  </p>}
+                  {firstRide.stations[1] && <p className="mt-1 text-sm">{lang === "th" ? "สถานีถัดไป" : "Next stop"} · {stationName(firstRide.stations[1], lang)}</p>}
+                  {alight && <p className="text-sm font-semibold">
+                    {rides.length > 1 ? (lang === "th" ? "เปลี่ยนสายที่" : "Change at") : (lang === "th" ? "ลงที่" : "Get off at")} {stationName(alight, lang)} · {t.stops(firstRide.stations.length - 1)}
+                  </p>}
+                </div>
+              )}
+              <button type="button" aria-label={t.startGo} onClick={() => setGoing(true)}
+                className="my-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 font-semibold text-white">
+                {lang === "th" ? "เริ่มนำทาง" : "Start guidance"} <ArrowRight size={18} aria-hidden />
+              </button>
                 <RouteSummary path={state.path} changes={changes} finalWalk={finalWalk} firstWalk={firstWalk} />
               </div>
             )}
@@ -512,7 +524,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                     onClick={() => onSelectOption?.(i)}
                     className={`flex min-h-14 shrink-0 flex-col items-start justify-center rounded-xl border-2 px-3 py-1 text-left ${
                       i === selected
-                        ? "border-green-700 bg-green-50 dark:bg-green-950"
+                        ? "border-blue-700 bg-blue-50 dark:bg-blue-950"
                         : "border-neutral-200 dark:border-neutral-700"
                     }`}
                   >
@@ -530,19 +542,6 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
                     </span>
                   </button>
                 ))}
-              </div>
-            )}
-
-            {state.path && (
-              <div className="flex flex-col gap-2 px-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setGoing(true)}
-                  className="min-h-12 rounded-full bg-green-700 text-base font-semibold text-white hover:bg-green-800"
-                >
-                  {t.startGo}
-                </button>
-                <StopAlertControl alert={stopAlert} />
               </div>
             )}
 
@@ -802,6 +801,7 @@ export function RoutePanel({ manageHistory = true, state, userPosition, stopAler
             )}
 
             <div className="mt-1 border-t border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
+              {state.path && <StopAlertControl alert={stopAlert} />}
               <GoogleMapsLink href={directionsUrl(userPosition ?? state.start, state.destination)} />
             </div>
             {state.path && (

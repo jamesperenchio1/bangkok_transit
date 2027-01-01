@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { Bookmark, Map as MapIcon, Route, X } from "lucide-react";
+import highlights from "@/data/highlights.json";
+import type { Place } from "@/lib/google-places";
+import { Bookmark, Landmark, ShoppingBag, Plane, ChevronRight, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { stationsByCode, type Station } from "@/data/stations";
+import { shownCode, stationsByCode, type Station } from "@/data/stations";
 import { useT, stationName } from "@/lib/i18n";
 import { useBackLayer } from "@/lib/use-back-layer";
 import { tapFeedback } from "@/lib/haptics";
@@ -44,59 +45,82 @@ export function BookmarkStation({ code }: { code: string }) {
   );
 }
 
-export function MobileNav({ trips, onJourney, onStation, onTrip, onExplore, active }: {
+export function MobileNav({ trips, onStation, onTrip, onAirport, onPlace }: {
   trips: { from: string; to: string }[];
-  onJourney: () => void;
   onStation: (s: Station) => void;
+  onAirport: (s: Station) => void;
+  onPlace: (p: Place) => void;
   onTrip: (from: Station, to: Station) => void;
-  onExplore: () => void;
-  active: boolean;
 }) {
   const { lang, t } = useT();
   const th = lang === "th";
   const dialog = useRef<HTMLDialogElement>(null);
-  const [saved, setSaved] = useState<string[] | null>(null);
-  const close = () => setSaved(null);
-  useBackLayer(saved !== null, close);
+  const [group, setGroup] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string[]>([]);
+  const close = () => setGroup(null);
+  useBackLayer(Boolean(group), close);
   useEffect(() => {
-    if (saved) dialog.current?.showModal();
+    if (group) dialog.current?.showModal();
     else dialog.current?.close();
-  }, [saved]);
+  }, [group]);
   const items = [
-    { icon: MapIcon, label: th ? "สำรวจ" : "Explore", run: onExplore },
-    { icon: Route, label: th ? "การเดินทาง" : "Journey", run: onJourney },
-    { icon: Bookmark, label: th ? "บันทึกไว้" : "Saved", run: () => setSaved(readSaved()) },
+    { id: "airports", icon: Plane, label: th ? "สนามบิน" : "Airports" },
+    { id: "sights", icon: Landmark, label: th ? "ที่เที่ยว" : "Sights" },
+    { id: "shops", icon: ShoppingBag, label: th ? "ช้อปปิ้ง" : "Shopping" },
+    { id: "saved", icon: Bookmark, label: th ? "บันทึกไว้" : "Saved" },
   ];
   return (
     <>
-      <nav className="bt-tabs" aria-label={th ? "เมนูหลัก" : "Main"}>
-        {items.map(({ icon: Icon, label, run }, index) => (
-          <button key={label} aria-current={index === (saved ? 2 : active ? 1 : 0) ? "page" : undefined}
-            onClick={() => { tapFeedback(); run(); }}>
-            <Icon size={21} strokeWidth={1.8} aria-hidden="true" />{label}
+      <nav className="bt-tabs" aria-label={th ? "จุดหมาย" : "Destinations"}>
+        {items.map(({ id, icon: Icon, label }) => (
+          <button key={id} aria-haspopup="dialog" onClick={() => {
+            tapFeedback();
+            if (id === "saved") setSaved(readSaved());
+            setGroup(id);
+          }}>
+            <span><Icon size={21} strokeWidth={1.9} aria-hidden="true" /></span>{label}
           </button>
         ))}
       </nav>
       <dialog ref={dialog} className="bt-saved" aria-labelledby="bt-saved-title" onCancel={close}>
         <div className="flex items-center justify-between">
-          <h2 id="bt-saved-title" className="text-lg font-semibold">{items[2].label}</h2>
+          <h2 id="bt-saved-title" className="text-xl font-bold">{items.find(i => i.id === group)?.label}</h2>
           <button onClick={close} aria-label={t.close} className="grid size-11 place-items-center"><X size={20}/></button>
         </div>
-        {saved?.length === 0 && <p className="py-4 text-sm">{th ? "แตะไอคอนบุ๊กมาร์กที่สถานีเพื่อบันทึก" : "Tap the bookmark on a station to save it here."}</p>}
-        {saved?.map(code => {
+        {group === "airports" && [["A08", "BKK", "Airport Rail Link"], ["RD11", "DMK", th ? "สายสีแดง" : "SRT Red Line"]].map(([code, airport, line]) => {
           const station = stationsByCode.get(code)!;
-          return <button key={code} onClick={() => { close(); onStation(station); }}>
-            <span className="mr-3 text-xs tabular-nums">{code}</span>{stationName(station, lang)}
+          return <button key={code} onClick={() => { close(); onAirport(station); }}>
+            <span>{stationName(station, lang)} · {airport}
+              <small>{line} · {shownCode(station)} · {stationName(station, th ? "en" : "th")}</small>
+            </span><ChevronRight size={18}/>
           </button>;
         })}
-        {trips.length > 0 && <h3 className="pt-5 pb-2 text-sm font-semibold">{th ? "การเดินทางล่าสุด" : "Recent journeys"}</h3>}
-        {trips.map(({ from, to }) => {
-          const a = stationsByCode.get(from), b = stationsByCode.get(to);
-          return a && b && <button key={from + "-" + to} onClick={() => { close(); onTrip(a,b); }}>
-            {stationName(a, lang)} → {stationName(b, lang)}
+        {highlights.filter(p => p.group === group).map(p => {
+          const station = stationsByCode.get(p.stationCode)!;
+          return <button key={p.id} onClick={() => {
+            close();
+            onPlace({ id: "local:" + p.id, name: th ? p.th : p.name, lat: p.lat, lon: p.lon, kind: "place", detail: stationName(station, lang) });
+          }}>
+            <span>{th ? p.th : p.name}<small>{th ? p.name : p.th} · {shownCode(station)} {stationName(station, lang)}</small></span>
+            <ChevronRight size={18}/>
           </button>;
         })}
-        <Link prefetch={false} href="/" className="mt-5 block py-3 text-sm underline">{th ? "แผนที่แบบเดิม" : "Classic map"}</Link>
+        {group === "saved" && <>
+          {saved.length === 0 && <p className="py-4 text-sm">{th ? "แตะไอคอนบุ๊กมาร์กที่สถานีเพื่อบันทึก" : "Tap the bookmark on a station to save it here."}</p>}
+          {saved.map(code => {
+            const station = stationsByCode.get(code)!;
+            return <button key={code} onClick={() => { close(); onStation(station); }}>
+              <span>{stationName(station, lang)}<small>{stationName(station, th ? "en" : "th")}</small></span>{shownCode(station)}
+            </button>;
+          })}
+          {trips.length > 0 && <h3 className="pt-5 pb-2 text-sm font-semibold">{th ? "การเดินทางล่าสุด" : "Recent journeys"}</h3>}
+          {trips.map(({ from, to }) => {
+            const a = stationsByCode.get(from), b = stationsByCode.get(to);
+            return a && b && <button key={from + "-" + to} onClick={() => { close(); onTrip(a,b); }}>
+              {stationName(a, lang)} → {stationName(b, lang)}
+            </button>;
+          })}
+        </>}
       </dialog>
     </>
   );

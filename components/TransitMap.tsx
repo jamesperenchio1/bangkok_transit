@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Maximize } from "lucide-react";
 import { LocateButton } from "@/components/LocateButton";
 import { stations, type LineKey, type Station } from "@/data/stations";
 import {
@@ -67,7 +68,7 @@ const STATION_BOUNDS: [[number, number], [number, number]] = [
 function fallbackStyle(dark: boolean): maplibregl.StyleSpecification {
   return {
     version: 8,
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    // No glyph URL: MapLibre rasterizes local system fonts even in airplane mode.
     sources: {},
     layers: [
       {
@@ -119,6 +120,8 @@ function transformStyle(
   // the first draw instead, and the basemap's icons appear a moment later.
   const { sprite, ...style } = next;
   if (sprite) deferredSprite = sprite;
+  // Labels must never wait for remote font ranges.
+  delete style.glyphs;
   return {
     ...style,
     layers: next.layers
@@ -144,8 +147,9 @@ function stationLabelField(lang: Lang, codes = true, both = false): maplibregl.E
     return out;
   };
   const plain = both ? (["format", ...parts(false)] as unknown as maplibregl.ExpressionSpecification) : nameOf(lang);
-  if (!codes) return plain;
-  return ["step", ["zoom"], plain, 14, ["format", ...parts(true)]] as unknown as maplibregl.ExpressionSpecification;
+  const compact = ["case", ["any", ["get", "duplicate"], ["get", "dimmed"]], "", plain];
+  if (!codes) return ["step", ["zoom"], compact, 13.3, plain] as unknown as maplibregl.ExpressionSpecification;
+  return ["step", ["zoom"], compact, 13.3, ["format", ...parts(true)]] as unknown as maplibregl.ExpressionSpecification;
 }
 
 // MapLibre's `new Worker(new URL('./maplibre-gl-worker.mjs', import.meta.url))`
@@ -263,9 +267,18 @@ function stationsGeoJSON(
   isRouting: boolean,
   hiddenLines: readonly LineKey[] = [],
 ): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  // Two operators can share the same interchange name. Keep both dots,
+  // but show only one name until zoomed close enough to include line codes.
+  const visuals = stationVisuals(pathCodes, startCode, destinationCode, isRouting, hiddenLines);
+  const names = new Set<string>();
+  const duplicate = new Set<string>();
+  for (const v of [...visuals].sort((a,b) => a.sortKey - b.sortKey)) {
+    if (names.has(v.nameEn)) duplicate.add(v.code);
+    names.add(v.nameEn);
+  }
   return {
     type: "FeatureCollection",
-    features: stationVisuals(pathCodes, startCode, destinationCode, isRouting, hiddenLines).map((v) => ({
+    features: visuals.map((v) => ({
       type: "Feature",
       properties: {
         code: v.code, // the id: clicks look the station up by it
@@ -274,6 +287,7 @@ function stationsGeoJSON(
         nameTh: v.nameTh,
         sortKey: v.sortKey,
         labelOpacity: v.labelOpacity,
+        duplicate: duplicate.has(v.code),
         radius: v.radius,
         strokeColor: v.strokeColor,
         strokeWidth: v.strokeWidth,
@@ -359,6 +373,7 @@ export function TransitMap({
 }: TransitMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const framed = useRef(false);
   const loadedRef = useRef(false);
   // Keep the newest callback without re-running the map-creation effect.
   const onLoadRef = useRef(onLoad);
@@ -438,15 +453,13 @@ export function TransitMap({
     appliedDarkRef.current = startDark;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      // Start on the station bounds directly rather than a fixed
-      // center/zoom that fitBounds then replaces: otherwise the first round
-      // of tiles is fetched for a view that's thrown away immediately.
-      bounds: STATION_BOUNDS,
-      fitBoundsOptions: { padding: 24 },
+      center: [100.536, 13.743],
+      zoom: 12.3,
       clickTolerance: 15,
       attributionControl: { compact: true },
     });
     mapRef.current = map;
+    map.on("movestart", e => { if (e.originalEvent) framed.current = true; });
 
     // The basemap style currently requested (null once it has arrived, or when
     // the inline fallback is what is showing), so a failed fetch is recognised
@@ -465,7 +478,19 @@ export function TransitMap({
       deferredSprite = undefined;
       applyStyle(mapStyleUrl(nextDark));
     };
-    applyStyle(mapStyleUrl(startDark));
+    // Render the local transit network first. A flaky tile server should
+    // never delay station selection. Swap only when the style is available.
+    map.setStyle(fallbackStyle(startDark));
+    const styleAbort = new AbortController();
+    const initialStyle = mapStyleUrl(startDark);
+    map.once("idle", () => {
+      void fetch(initialStyle, { signal: styleAbort.signal, credentials: "omit" })
+        .then(response => response.ok ? response.json() : null)
+        .then(style => {
+          if (style && mapRef.current === map && darkRef.current === startDark && !requestedStyle)
+            map.setStyle(style, { diff: false, transformStyle });
+        }).catch(() => { /* The local network remains usable. */ });
+    });
 
     // If the basemap style itself can't be fetched (offline, never cached, or
     // the host is down), draw the network on a plain background rather than
@@ -680,11 +705,11 @@ export function TransitMap({
         id: STATIONS_LABEL_LAYER,
         type: "symbol",
         source: STATIONS_SOURCE,
-        minzoom: 11,
+        minzoom: 8,
         layout: {
           "text-field": stationLabelField(useLangStore.getState().lang),
-          "text-font": ["Noto Sans Bold"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 11, 10, 14, 12, 16, 14],
+          "text-font": ["Arial Bold", "sans-serif"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 9, 11, 12, 13, 15, 15],
           "text-variable-anchor": ["left", "right", "top", "bottom"],
           "text-radial-offset": 0.8,
           "text-justify": "auto",
@@ -697,7 +722,7 @@ export function TransitMap({
           // white halo on the day one (lib/map-style.ts).
           "text-color": palette.labelText,
           "text-halo-color": palette.labelHalo,
-          "text-halo-width": 1.6,
+          "text-halo-width": 2.2,
           "text-opacity": ["get", "labelOpacity"],
         },
       });
@@ -771,7 +796,7 @@ export function TransitMap({
         source: TRIP_END_SOURCE,
         layout: {
           "text-field": ["get", "label"],
-          "text-font": ["Noto Sans Bold"],
+          "text-font": ["Arial Bold", "sans-serif"],
           "text-size": 11,
           "text-anchor": "top",
           "text-offset": [0, 1.4],
@@ -805,7 +830,7 @@ export function TransitMap({
       }
       loadedRef.current = true;
 
-      map.on("click", STATIONS_HIT_LAYER, (e: maplibregl.MapLayerMouseEvent) => {
+      map.on("click", [STATIONS_HIT_LAYER, STATIONS_LABEL_LAYER], (e: maplibregl.MapLayerMouseEvent) => {
         // Where hit areas overlap (interchanges, stacked stations) the nearest
         // dot to the finger wins, not whichever feature the query lists first.
         let best: { code?: string; d: number } = { d: Infinity };
@@ -834,7 +859,7 @@ export function TransitMap({
       );
       map.on("mouseleave", STATIONS_HIT_LAYER, () => (map.getCanvas().style.cursor = ""));
 
-      // Fit to station bounds once the style (and therefore layout) is
+      // Resize once the style (and therefore layout) is
       // ready. Mirrors the old FitStationBounds retry: a container that
       // reads zero-size at mount (flex-layout race, backgrounded tab) can
       // otherwise lock onto a wrong zoom with no way to recover.
@@ -842,7 +867,7 @@ export function TransitMap({
       const tryFit = () => {
         map.resize();
         if (container.clientWidth === 0 || container.clientHeight === 0) return false;
-        map.fitBounds(STATION_BOUNDS, { padding: 24, duration: 0 });
+
         return true;
       };
       if (!tryFit()) {
@@ -866,6 +891,7 @@ export function TransitMap({
     });
 
     return () => {
+      styleAbort.abort();
       switchStyleRef.current = null;
       stopGeometryRef.current?.();
       stopGeometryRef.current = null;
@@ -1040,7 +1066,11 @@ export function TransitMap({
       map.resize();
       const rect = map.getContainer().getBoundingClientRect();
       map.fitBounds(routeBounds(path, finalWalk, firstWalk), {
-        padding: routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight),
+        padding: {
+          ...routeFitPadding(sheetOpen, rect.bottom, rect.height, window.innerHeight),
+          left: Math.min(88, rect.width / 4),
+          right: Math.min(88, rect.width / 4),
+        },
         maxZoom: FOCUS_ZOOM_CAP,
         duration: motionMs(600),
       });
@@ -1195,10 +1225,30 @@ export function TransitMap({
     else map.once("style.load", apply);
   }, [focusStation]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || framed.current) return;
+    if (path || focusStation || startCode || destinationCode) {
+      framed.current = true;
+      return;
+    }
+    if (userPosition) {
+      framed.current = true;
+      map.jumpTo({ center: [userPosition.lon, userPosition.lat], zoom: 12.55 });
+    }
+  }, [userPosition, path, focusStation, startCode, destinationCode]);
+
   return (
-    <div className={`relative h-full w-full ${settings.zoomButtons ? "" : "[&_.maplibregl-ctrl-top-left]:hidden"}`}>
+    <div className={`relative h-full w-full ${settings.zoomButtons && !sheetOpen ? "" : "[&_.maplibregl-ctrl-top-left]:hidden"}`}>
       <div ref={containerRef} className="h-full w-full" />
-      {settings.locateButton && (
+      {!sheetOpen && <button className="network-overview" aria-label={lang === "th" ? "ดูทุกสาย" : "Show whole network"}
+        onClick={() => {
+          framed.current = true;
+          mapRef.current?.fitBounds(STATION_BOUNDS, { padding: 32, duration: motionMs(400) });
+        }}>
+        <Maximize size={18} />
+      </button>}
+      {!sheetOpen && settings.locateButton && (
         <LocateButton
           position={userPosition}
           onLocate={(p) => {

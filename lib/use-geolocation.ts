@@ -3,12 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { haversineMeters } from "@/lib/line-geometry";
 
-/**
- * Fixes this poor are not worth drawing: a 300 m circle centred nowhere in
- * particular reads as "you are here", which is worse than no dot. Phones
- * deliver one of these while they are still acquiring satellites, or indoors.
- */
-const MAX_ACCURACY_METERS = 100;
+import { usableFix } from "./rail-access";
 
 /**
  * A fix this far from the settled one is real movement, not GPS jitter, and
@@ -113,13 +108,29 @@ export function useGeolocation(): UseGeolocationResult {
       }, 80);
     };
 
+    let expires: ReturnType<typeof setTimeout> | undefined;
+    const expireFix = () => {
+      stopTween();
+      shown = null;
+      settledRef.current = null;
+      setSettled(null);
+      setPosition(null);
+      setError("timeout");
+    };
+
     const onFix = (pos: GeolocationPosition) => {
       const next = {
         lat: pos.coords.latitude,
         lon: pos.coords.longitude,
         accuracy: pos.coords.accuracy,
       };
-      if (!Number.isFinite(next.accuracy) || next.accuracy > MAX_ACCURACY_METERS) return;
+      if (stopped) return;
+      if (!usableFix(pos.coords, pos.timestamp, Date.now())) {
+        if (!settledRef.current) setError("timeout");
+        return;
+      }
+      clearTimeout(expires);
+      expires = setTimeout(expireFix, Math.max(0, 45000 - (Date.now() - pos.timestamp)));
       setError(null);
       // Every good fix reaches the dot; nothing is gated here, because a dot
       // that waits for 5 m of movement looks frozen while the rider walks.
@@ -136,6 +147,8 @@ export function useGeolocation(): UseGeolocationResult {
 
     const onError = (err: GeolocationPositionError) => {
       if (err.code === err.PERMISSION_DENIED) {
+        clearTimeout(expires);
+        expireFix();
         setError("denied");
         return;
       }
@@ -187,6 +200,7 @@ export function useGeolocation(): UseGeolocationResult {
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
+      clearTimeout(expires);
       document.removeEventListener("visibilitychange", onVisibility);
       stopTween();
       stop();

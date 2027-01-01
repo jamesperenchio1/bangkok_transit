@@ -9,7 +9,7 @@ export function MapLegend() {
   const { lang } = useT();
   const th = lang === "th";
   return (
-    <div className="absolute top-24 left-2.5 z-[900] rounded-lg border border-neutral-200 bg-white/90 text-xs shadow-md backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90">
+    <div className="absolute top-[104px] left-2.5 z-[900] rounded-lg border border-neutral-200 bg-white/90 text-xs shadow-md backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/90">
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
@@ -26,10 +26,6 @@ export function MapLegend() {
               <span>{lineName(line, lang)}</span>
             </li>
           ))}
-          <li className="mt-1 flex items-center gap-2 border-t border-neutral-200 pt-1 text-neutral-500 dark:border-neutral-700">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
-            <span>{th ? "BTS เรียลไทม์ (เมื่อมีข้อมูล)" : "Live BTS (when available)"}</span>
-          </li>
         </ul>
       )}
     </div>

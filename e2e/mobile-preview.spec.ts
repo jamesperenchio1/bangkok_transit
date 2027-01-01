@@ -18,7 +18,7 @@ test("saved stations and timetables survive an offline relaunch", async ({ page,
   await expect(station.getByText("Scheduled every 6 min")).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
-  await page.getByRole("button", { name: /CEN.*Siam/ }).click();
+  await page.getByRole("button", { name: /Siam.*CEN/ }).click();
   await expect(station.getByText("Scheduled every 6 min")).toBeVisible();
   await expect(station).not.toContainText("→ Kheha");
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
@@ -29,13 +29,14 @@ test("saved stations and timetables survive an offline relaunch", async ({ page,
 test("Journey uses the platform towards Khu Khot and never the opposite one", async ({ page, problems }) => {
   await serveArrivals(page, liveDocument);
   await page.goto("/v2?from=CEN&to=N2");
-  await page.getByRole("button", { name: "Journey", exact: true }).click();
+  await page.getByRole("button", { name: /View route/ }).click();
   const journey = page.getByRole("dialog", { name: /Route from Siam/ });
   await expect(journey).toBeVisible();
   await expect(journey.getByText(/Next arrival/)).toContainText(/3 min/);
   await expect(journey.getByText(/Next arrival/)).not.toContainText(/~2 min/);
   await page.keyboard.press("Escape");
   await expect(journey).not.toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
   await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.getByRole("dialog").getByText("Recent journeys")).toBeVisible();
   forgiveNetworkErrors(problems);
@@ -45,7 +46,7 @@ test("station actions hand off to one journey sheet and back returns to the map"
   await serveArrivals(page, liveDocument);
   await page.goto("/v2");
   for (const [name, action] of [["Siam", "start"], ["Phaya Thai", "destination"]]) {
-    await page.getByRole("button", { name: "Journey", exact: true }).click();
+    await page.getByRole("button", { name: action === "start" ? /Search stations/ : /^To / }).click();
     await page.getByRole("combobox").fill(name);
     await page.getByRole("option").first().click();
     await page.getByRole("button", { name: "Set " + name + " as " + action }).click();
@@ -54,6 +55,40 @@ test("station actions hand off to one journey sheet and back returns to the map"
   await expect(page.getByRole("dialog", { name: /Route from Siam to Phaya Thai/ })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Journey", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /View route/ })).toBeVisible();
+  forgiveNetworkErrors(problems);
+});
+
+test("a distant GPS fix never becomes a walking trip", async ({ page, context, problems }) => {
+  await context.setGeolocation({ latitude: 12.59, longitude: 100.6, accuracy: 10 });
+  await page.goto("/?near=1&to=N13");
+  await expect(page.getByText(/far from the rail network/)).toBeVisible();
+  await expect(page.locator(".bt-primary")).toBeVisible();
+  await expect(page.locator("[data-trip-bar]")).not.toContainText("Kheha");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  forgiveNetworkErrors(problems);
+});
+
+test("offline map labels, airport transfer and GPS progress work together", async ({ page, context, problems }) => {
+  await context.setGeolocation({latitude:13.745515, longitude:100.534605, accuracy:8});
+  await page.goto("/");
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.waitForFunction(() => {
+    const map = (window as unknown as { __map?: import("maplibre-gl").Map }).__map;
+    const layer = "stations-label-layer";
+    return map?.getLayer(layer) && map.queryRenderedFeatures({layers:[layer]}).some(f => f.properties?.code === "CEN");
+  });
+  await page.getByRole("button", { name:"Airports" }).click();
+  await page.getByRole("button", { name:/BKK/ }).click();
+  const trip = page.getByRole("dialog", {name:/Route from Siam/});
+  await expect(trip).toContainText("Change at Phaya Thai");
+  await expect(trip).toContainText("1 change");
+  await trip.getByRole("button", {name:"Start", exact:true}).click();
+  await expect(trip).toContainText("2 stops to go");
+  await context.setGeolocation({latitude:13.751931, longitude:100.531535, accuracy:8});
+  await expect(trip).toContainText("1 stop to go");
+  await expect(trip).toContainText("Next stop · Phaya Thai");
   forgiveNetworkErrors(problems);
 });

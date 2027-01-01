@@ -1,0 +1,83 @@
+[
+  {
+    "group": "sights",
+    "id": "osm-way-23482754",
+    "name": "Grand Palace",
+    "stationCode": "BL10",
+    "lat": 13.7495708,
+    "lon": 100.4917924,
+    "th": "พระบรมมหาราชวัง"
+  },
+  {
+    "group": "sights",
+    "id": "curated-wat-pho",
+    "name": "Wat Pho",
+    "stationCode": "BL10",
+    "lat": 13.7463456,
+    "lon": 100.4927381,
+    "th": "วัดพระเชตุพนวิมลมังคลาราม"
+  },
+  {
+    "group": "sights",
+    "id": "osm-way-341577338",
+    "name": "Jim Thompson House",
+    "stationCode": "W1",
+    "lat": 13.7492247,
+    "lon": 100.5282818,
+    "th": "พิพิธภัณฑ์บ้านจิม ทอมป์สัน"
+  },
+  {
+    "group": "sights",
+    "id": "osm-way-23483299",
+    "name": "Lumphini Park",
+    "stationCode": "BL15",
+    "lat": 13.7304754,
+    "lon": 100.5416508,
+    "th": "สวนลุมพินี"
+  },
+  {
+    "group": "shops",
+    "id": "osm-way-781138575",
+    "name": "Siam Paragon",
+    "stationCode": "CEN",
+    "lat": 13.7468007,
+    "lon": 100.5349375,
+    "th": "สยามพารากอน"
+  },
+  {
+    "group": "shops",
+    "id": "osm-way-680735864",
+    "name": "ICONSIAM",
+    "stationCode": "G2",
+    "lat": 13.7268256,
+    "lon": 100.5103251,
+    "th": "ไอคอนสยาม"
+  },
+  {
+    "group": "shops",
+    "id": "osm-way-157487610",
+    "name": "MBK Center",
+    "stationCode": "W1",
+    "lat": 13.7445119,
+    "lon": 100.5298569,
+    "th": "มาบุญครอง"
+  },
+  {
+    "group": "shops",
+    "id": "osm-way-157656710",
+    "name": "Terminal 21",
+    "stationCode": "E4",
+    "lat": 13.7379237,
+    "lon": 100.5604208,
+    "th": "เทอร์มินอล 21"
+  },
+  {
+    "group": "shops",
+    "id": "osm-way-318785712",
+    "name": "EmQuartier",
+    "stationCode": "E5",
+    "lat": 13.7319619,
+    "lon": 100.5695423,
+    "th": "เอ็มควอเทียร์"
+  }
+]

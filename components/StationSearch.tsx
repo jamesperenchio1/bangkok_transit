@@ -467,7 +467,7 @@ export function StationSearch({ field, onClose, onMyLocation, onShowStation, onS
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: LINE_COLORS[item.station.lines[0].line] }}
                         />
-                        <span lang={lang} className="flex-1 truncate">{stationName(item.station, lang)}</span>
+                        <span lang={lang} className="flex-1 truncate">{stationName(item.station, lang)}<span className="block truncate text-xs opacity-75" lang={lang === "th" ? "en" : "th"}>{stationName(item.station, lang === "th" ? "en" : "th")}</span></span>
                         <SearchResultEta station={item.station} />
                         <span className="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">{shownCode(item.station)}</span>
                       </li>
@@ -532,7 +532,7 @@ export function StationSearch({ field, onClose, onMyLocation, onShowStation, onS
                          {item.kind === "station" ? (
                            <button type="button" onClick={() => select(item)} className={rowClass}>
                              <span className="w-12 shrink-0 text-xs text-neutral-600 dark:text-neutral-400">{shownCode(item.station)}</span>
-                             <span lang={lang} className="flex-1 truncate">{stationName(item.station, lang)}</span>
+                             <span lang={lang} className="flex-1 truncate">{stationName(item.station, lang)}<span className="block truncate text-xs opacity-75" lang={lang === "th" ? "en" : "th"}>{stationName(item.station, lang === "th" ? "en" : "th")}</span></span>
                            </button>
                          ) : (
                            <button type="button" onClick={() => select(item)} className={rowClass}>

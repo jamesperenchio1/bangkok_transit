@@ -1,4 +1,4 @@
-import { expect, liveDocument, openStationCard, serveArrivals, test } from "./fixtures";
+import { expect, liveDocument, serveArrivals, test } from "./fixtures";
 
 /**
  * Phone layout. The Pixel 7 project is 412px wide; riders also have 320-390px
@@ -99,8 +99,12 @@ test.describe("on a 390px phone", () => {
 
   test("the station card fits the screen width", async ({ page }) => {
     await page.goto("/");
-    const card = await openStationCard(page, "siam");
-    const box = (await card.locator(".maplibregl-popup-content").boundingBox())!;
+    await page.getByRole("button", { name: /Search stations/ }).click();
+    await page.getByRole("combobox").fill("siam");
+    await page.getByRole("button", { name: /map and live times/ }).click();
+    const card = page.getByRole("dialog", { name: /Siam/ });
+    await expect(card).toBeVisible();
+    const box = (await card.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   });
