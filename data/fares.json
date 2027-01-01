@@ -1,5 +1,5 @@
 {
-  "retrievedAt": "2026-11-06",
+  "retrievedAt": "2027-01-01",
   "note": "Written by scripts/scrape-fares.ts - do not edit by hand. Pair keys are station codes, sorted.",
   "systems": {
     "bts": {
@@ -11,7 +11,7 @@
         "gold"
       ],
       "effective": null,
-      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261105)",
+      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261231)",
       "pairs": {
         "CEN|E1": 17,
         "CEN|E10": 64,
@@ -1805,7 +1805,7 @@
         "purple"
       ],
       "effective": null,
-      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261105)",
+      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261231)",
       "pairs": {
         "BL31|PP01": 42,
         "BL31|PP02": 42,
@@ -1936,7 +1936,7 @@
         "arl"
       ],
       "effective": null,
-      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261105)",
+      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261231)",
       "pairs": {
         "A01|A02": 15,
         "A01|A03": 20,
@@ -2065,7 +2065,7 @@
         "yellow"
       ],
       "effective": null,
-      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261105)",
+      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261231)",
       "pairs": {
         "YL01|YL02": 19,
         "YL01|YL03": 23,
@@ -2329,7 +2329,7 @@
         "pink"
       ],
       "effective": null,
-      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261105)",
+      "source": "https://namtang-api.otp.go.th/download/namtang-gtfs.zip (OTP Namtang GTFS, CC-BY 4.0, feed 20261231)",
       "pairs": {
         "MT01|MT02": 18,
         "MT01|PK01": 45,
