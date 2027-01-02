@@ -223,6 +223,13 @@ and the webServer port is derived from the checkout path, so two worktrees
 never share a server (a reused one from elsewhere silently tests that
 worktree's build). Don't run the whole suite on this Mac; it needs a browser
 and real tiles, and CI is cheaper.
+
+## Production deployment
+
+For completed Bangkok Transit app changes, deploy to `main` by default unless
+the user specifies otherwise. Run relevant checks, integrate upstream changes,
+push to `origin/main` without force, and verify the Cloudflare production build.
+
 Deploys are Cloudflare Workers Builds on push to `main` (site from the repo
 root, poller from `cloudflare/poller`). `live-check.yml` checks production
 every 30 minutes.
